@@ -72,9 +72,6 @@
     .auth { width: min(100%, 400px); display: grid; gap: 1.1rem; }
     .brand-big { font-family: var(--num); font-weight: 700; font-size: 2.8rem; letter-spacing: .03em; margin: 0; line-height: 1; }
     .h-card { font-family: var(--num); font-weight: 600; font-size: 1.5rem; margin: 0; }
-    .steps { margin: 0; padding-left: 1.2rem; display: grid; gap: .3rem; }
-    .qr { background: #fff; padding: 8px; border-radius: 6px; justify-self: start; }
-    .key { font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; font-size: .9rem; margin: .4rem 0 0; }
 
     /* Barre du haut */
     .topbar {
@@ -341,63 +338,6 @@
     };
   }
 
-  async function viewMfaEnroll() {
-    authScreen('<p class="muted">One moment…</p>');
-    const { data: list } = await db.auth.mfa.listFactors();
-    for (const f of (list && list.all) || []) {
-      if (f.status !== 'verified') await db.auth.mfa.unenroll({ factorId: f.id });
-    }
-    const { data, error } = await db.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Authenticator ${Date.now()}` });
-    if (error) {
-      authScreen(`<p class="error">${esc(error.message)}</p><button class="btn" id="out">Sign out</button>`);
-      $('#out').onclick = signOut;
-      return;
-    }
-    authScreen(`<form id="f" class="stack" novalidate>
-        <h1 class="h-card">Set up the two-step login</h1>
-        <ol class="steps">
-          <li>Open an authenticator app on your phone (Google Authenticator, Microsoft Authenticator…).</li>
-          <li>Scan this code with the app.</li>
-          <li>Type the 6-digit code the app shows.</li>
-        </ol>
-        <img class="qr" id="qr" alt="Code to scan with the authenticator app" width="200" height="200">
-        <details><summary class="small">Can’t scan? Type this key in the app</summary><p class="key">${esc(data.totp.secret)}</p></details>
-        <label>6-digit code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
-        <p class="error" id="err" role="alert" hidden></p>
-        <button class="btn primary big" type="submit">Confirm</button>
-        <button class="link" type="button" id="out">Sign out</button>
-      </form>`);
-    $('#qr').src = data.totp.qr_code;
-    bindCode(data.id);
-  }
-
-  function viewMfaChallenge(factorId) {
-    authScreen(`<form id="f" class="stack" novalidate>
-        <h1 class="h-card">Two-step login</h1>
-        <p class="muted">Type the 6-digit code from your authenticator app.</p>
-        <label>6-digit code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
-        <p class="error" id="err" role="alert" hidden></p>
-        <button class="btn primary big" type="submit">Confirm</button>
-        <button class="link" type="button" id="out">Sign out</button>
-      </form>`);
-    bindCode(factorId);
-  }
-
-  function bindCode(factorId) {
-    $('#out').onclick = signOut;
-    $('#f').onsubmit = async (e) => {
-      e.preventDefault();
-      const code = $('#code').value.replace(/\D/g, '');
-      if (code.length !== 6) return showErr($('#err'), 'Type the 6 digits shown in the app.');
-      const btn = $('#f button[type=submit]');
-      btn.disabled = true;
-      const { error } = await db.auth.mfa.challengeAndVerify({ factorId, code });
-      btn.disabled = false;
-      if (error) return showErr($('#err'), 'This code did not work. Wait for the next code in the app and try again.');
-      afterLogin();
-    };
-  }
-
   function viewNoAccess() {
     authScreen(`<p>Your account is created but has no access yet.</p>
       <p class="muted">Ask the portal administrator to give you a role, then sign in again.</p>
@@ -414,12 +354,6 @@
   /* ---------- Démarrage ---------- */
   async function afterLogin() {
     try {
-      const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
-      if (!aal || aal.currentLevel !== 'aal2') {
-        const { data: f } = await db.auth.mfa.listFactors();
-        const totp = ((f && f.totp) || []).find((x) => x.status === 'verified');
-        return totp ? viewMfaChallenge(totp.id) : viewMfaEnroll();
-      }
       const { data: { user } } = await db.auth.getUser();
       const { data: me } = await db.from('portal_users').select('*').eq('id', user.id).maybeSingle();
       if (!me || !me.role || !me.active) return viewNoAccess();
