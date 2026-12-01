@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0B1F26">
+  <title>Amcari · Security portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* Page index de Rodolphe – mêmes couleurs et polices que la main courante Amcari.
+       L'élément fort : les villes en grand, avec l'heure locale de chaque propriété. */
+    :root {
+      --bg: #E9EFF0; --surface: #FFFFFF; --surface-2: #F3F6F7;
+      --ink: #0E2A33; --muted: #56707A; --line: #CCD8DC;
+      --signal: #B87A00; --signal-ink: #FFFFFF;
+      --ok: #1D7F4E; --alert: #BE2F37; --focus: #2C66A6;
+      --font: 'Barlow', 'Segoe UI', Roboto, Arial, sans-serif;
+      --num: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif;
+      color-scheme: light;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B1F26; --surface: #12303A; --surface-2: #0F2830;
+        --ink: #E4EDEF; --muted: #8EA7AE; --line: #234652;
+        --signal: #F2B134; --signal-ink: #1B1300;
+        --ok: #46C185; --alert: #FF6B6B; --focus: #F2B134;
+        color-scheme: dark;
+      }
+    }
+    html { scroll-padding-top: env(safe-area-inset-top, 0px); background: var(--bg); }
+    *, *::before, *::after { box-sizing: inherit; }
+    html, body { margin: 0; }
+    body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 17px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: default; }
+    a { color: inherit; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .muted { color: var(--muted); }
+    .small { font-size: .9rem; }
+    .pre { white-space: pre-wrap; margin: 0; }
+    .error { color: var(--alert); font-weight: 600; margin: 0; }
+    .empty { color: var(--muted); margin: .2rem 0; }
+    .stack { display: grid; gap: 1rem; }
+    .row-end { display: flex; justify-content: flex-end; gap: .6rem; flex-wrap: wrap; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+    @media (max-width: 480px) { .two { grid-template-columns: 1fr; } }
+
+    label { display: grid; gap: .3rem; font-weight: 600; font-size: .95rem; }
+    input, select, textarea {
+      font: inherit; font-weight: 400; color: var(--ink); background: var(--surface-2);
+      border: 1.5px solid var(--line); border-radius: 6px; padding: .65rem .8rem; width: 100%; min-height: 48px;
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 46px;
+      padding: .55rem 1.1rem; border-radius: 6px; background: var(--surface); border: 1.5px solid var(--line);
+      font-weight: 600; text-decoration: none; color: var(--ink);
+    }
+    .btn.primary { background: var(--signal); border-color: var(--signal); color: var(--signal-ink); }
+    .btn.big { min-height: 56px; width: 100%; font-size: 1.05rem; }
+    .link { background: none; border: 0; padding: .25rem 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; font-size: .95rem; }
+
+    /* Connexion */
+    #app { min-height: 100vh; }
+    .center { min-height: 100vh; display: grid; place-items: center; padding: 1.25rem; }
+    .auth { width: min(100%, 400px); display: grid; gap: 1.1rem; }
+    .brand-big { font-family: var(--num); font-weight: 700; font-size: 2.8rem; letter-spacing: .03em; margin: 0; line-height: 1; }
+    .h-card { font-family: var(--num); font-weight: 600; font-size: 1.5rem; margin: 0; }
+    .steps { margin: 0; padding-left: 1.2rem; display: grid; gap: .3rem; }
+    .qr { background: #fff; padding: 8px; border-radius: 6px; justify-self: start; }
+    .key { font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; font-size: .9rem; margin: .4rem 0 0; }
+
+    /* Barre du haut */
+    .topbar {
+      position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; display: flex; align-items: center; gap: 1rem;
+      min-height: 56px; padding: .4rem 1rem; background: var(--surface); border-bottom: 1px solid var(--line);
+    }
+    body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+    .brand { background: none; border: 0; padding: 0; font-family: var(--num); font-weight: 700; font-size: 1.45rem; letter-spacing: .04em; }
+    .who { margin-left: auto; }
+    @media (max-width: 480px) { .who { display: none; } .topbar .link { margin-left: auto; } }
+    .content { max-width: 1000px; margin: 0 auto; padding: 1.25rem 1rem 4rem; display: grid; gap: 1.7rem; }
+    .banner { margin: 0; padding: .7rem 1rem; border-radius: 6px; background: var(--alert); color: #fff; font-weight: 600; }
+
+    /* Recherche */
+    .search { position: relative; }
+    .search input { min-height: 56px; font-size: 1.05rem; background: var(--surface); }
+    .results {
+      position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 6; max-height: 62vh; overflow: auto;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .4rem;
+      box-shadow: 0 10px 28px rgba(4, 14, 18, .22);
+    }
+    .results h3 { margin: .5rem .5rem .15rem; font-size: .85rem; color: var(--muted); font-weight: 600; }
+    .res { display: grid; width: 100%; text-align: left; background: none; border: 0; padding: .5rem; border-radius: 6px; }
+    .res:hover, .res:focus-visible { background: var(--surface-2); }
+    .res small { color: var(--muted); }
+
+    /* Alertes */
+    .watch-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+    .watch {
+      display: flex; align-items: center; gap: .9rem; text-align: left; min-height: 58px; padding: .55rem .9rem;
+      background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--ok); border-radius: 6px;
+    }
+    .watch strong { font-family: var(--num); font-size: 1.8rem; line-height: 1; min-width: 2ch; font-variant-numeric: tabular-nums; }
+    .watch.is-on { border-left-color: var(--alert); }
+    .watch.is-on strong { color: var(--alert); }
+    @media (max-width: 560px) { .watch-list { grid-template-columns: 1fr; } }
+
+    /* Familles et propriétés */
+    .family { display: grid; gap: .8rem; }
+    .h-fam { font-family: var(--num); font-weight: 700; font-size: 2.1rem; line-height: 1.05; margin: 0; padding-bottom: .25rem; border-bottom: 2px solid var(--ink); }
+    .h-sub { font-size: 1rem; margin: .4rem 0 0; color: var(--muted); }
+    .props { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .6rem; }
+    .prop {
+      position: relative; display: grid; align-content: end; gap: .15rem; min-height: 124px; text-align: left;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .8rem 1rem;
+    }
+    .prop:hover { border-color: var(--ink); }
+    .prop-city { font-family: var(--num); font-weight: 700; font-size: 2.35rem; line-height: .95; letter-spacing: .01em; overflow-wrap: anywhere; }
+    .prop-name { color: var(--muted); font-size: .92rem; }
+    .prop-time { position: absolute; top: .65rem; right: .9rem; font-family: var(--num); font-weight: 600; font-size: 1.2rem; color: var(--signal); font-variant-numeric: tabular-nums; }
+    .trips { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+    .trip {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; width: 100%; text-align: left;
+      background: none; border: 0; border-bottom: 1px solid var(--line); padding: .7rem .2rem; min-height: 52px;
+    }
+    .trip:hover .trip-place { text-decoration: underline; text-underline-offset: 3px; }
+    .trip-dates { font-family: var(--num); font-weight: 600; font-size: 1.15rem; min-width: 11rem; font-variant-numeric: tabular-nums; }
+    .trip-place { font-weight: 600; flex: 1; }
+    .past summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: .4rem 0; }
+
+    .tag { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .8rem; font-weight: 600; background: var(--surface-2); border: 1px solid var(--line); white-space: nowrap; }
+    .tag.bad { background: var(--alert); border-color: var(--alert); color: #fff; }
+    .tag.warn { background: var(--signal); border-color: var(--signal); color: var(--signal-ink); }
+    .tag.good { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+    /* Fiche d'un lieu */
+    .back { justify-self: start; }
+    .loc-head { display: grid; gap: .25rem; padding-bottom: .9rem; border-bottom: 2px solid var(--ink); }
+    .loc-head p { margin: 0; }
+    .loc-city { font-family: var(--num); font-weight: 700; font-size: 3.3rem; line-height: .95; margin: 0; overflow-wrap: anywhere; }
+    .facts { list-style: none; margin: .4rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; }
+    .facts b { font-family: var(--num); font-size: 1.15rem; font-weight: 600; }
+    .jump {
+      position: sticky; top: calc(env(safe-area-inset-top, 0px) + 56px); z-index: 4; display: flex; gap: .4rem;
+      overflow-x: auto; padding: .5rem 0; margin: -.8rem 0 0; background: var(--bg);
+    }
+    .jump button { flex: none; min-height: 40px; padding: .3rem .9rem; border-radius: 999px; background: var(--surface); border: 1.5px solid var(--line); font-weight: 600; font-size: .92rem; }
+    .sec { display: grid; gap: .7rem; scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 116px); }
+    .h-sec { font-family: var(--num); font-weight: 600; font-size: 1.55rem; margin: 0; }
+    .procs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .6rem; }
+    .proc { background: var(--surface); border: 1px solid var(--line); border-top: 5px solid var(--alert); border-radius: 6px; padding: .8rem 1rem; display: grid; gap: .35rem; align-content: start; }
+    .proc h3 { margin: 0; font-size: 1.1rem; }
+    .proc-medical { border-top-color: var(--ok); }
+    .proc-evacuation { border-top-color: var(--signal); }
+    .proc-other { border-top-color: var(--muted); }
+    .calls { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+    .list > li { padding: .7rem 1rem; display: grid; gap: .2rem; }
+    .list > li + li { border-top: 1px solid var(--line); }
+    .line { display: flex; flex-wrap: wrap; gap: .3rem .9rem; align-items: baseline; }
+    .docs { list-style: none; margin: .35rem 0 0; padding: 0; display: grid; gap: .3rem; font-size: .95rem; }
+    .docs li { display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: center; }
+    .is-archived { opacity: .6; }
+    .order { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--signal); border-radius: 6px; padding: .8rem 1rem; display: grid; gap: .4rem; }
+    .order h3 { margin: 0; font-size: 1.15rem; }
+    .older summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: .3rem 0; }
+    .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+    table.data { width: 100%; border-collapse: collapse; }
+    table.data th, table.data td { text-align: left; padding: .55rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; font-size: .95rem; }
+    table.data th { font-size: .85rem; color: var(--muted); font-weight: 600; background: var(--surface-2); }
+    table.data .r { text-align: right; }
+    .num { font-family: var(--num); font-weight: 600; font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .totals { margin: 0; }
+
+    /* Fenêtres */
+    .overlay { position: fixed; inset: 0; z-index: 20; background: rgba(4, 14, 18, .55); display: grid; align-items: end; justify-items: center; }
+    .sheet {
+      width: min(100%, 620px); max-height: 92vh; overflow: auto; background: var(--surface);
+      border-radius: 14px 14px 0 0; padding: 1rem 1.1rem calc(1.2rem + env(safe-area-inset-bottom, 0px));
+      animation: sheet-in .18s ease-out;
+    }
+    .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .8rem; }
+    .x { background: none; border: 0; width: 44px; height: 44px; font-size: 1.2rem; color: var(--muted); flex: none; }
+    @keyframes sheet-in { from { transform: translateY(24px); opacity: .6; } }
+    @media (min-width: 700px) { .overlay { align-items: center; } .sheet { border-radius: 14px; } }
+    @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+  </style>
+</head>
+<body>
+  <div id="app"><div class="center"><p class="muted">Loading…</p></div></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script>
+  (() => {
+  'use strict';
+
+  /* ---------- Connexion au projet Supabase Amcari ----------
+     Seule la clé publique (« anon / publishable ») va ici. JAMAIS la clé service_role. */
+  const SUPABASE_URL = 'https://rwjsazrpzalggudwtjgx.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_XJSMaBAUgDvkA1HH5Z98PA_OZ-NNEz1';
+
+  const app = document.getElementById('app');
+  const NEEDS_PASSWORD = /type=(invite|recovery)/.test(location.hash);
+  if (!window.supabase) {
+    app.innerHTML = '<div class="center"><p class="error">The page could not load its tools. Check the internet connection and reload.</p></div>';
+    return;
+  }
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  /* ---------- Outils ---------- */
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pad = (n) => String(n).padStart(2, '0');
+  const toDate = (d) => new Date(String(d).length === 10 ? `${d}T00:00:00` : d);
+  const fmtDate = (d) => (d ? toDate(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+  const fmtShort = (d) => (d ? toDate(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '');
+  const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const daysUntil = (d) => { const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((toDate(d) - t) / 864e5); };
+  const money = (n, cur) => `${new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n) || 0)} ${cur}`;
+  const tel = (p) => String(p || '').replace(/[^\d+]/g, '');
+  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function showErr(el, msg) { el.textContent = msg || ''; el.hidden = !msg; }
+
+  const TZ = {
+    gibraltar: 'Europe/Gibraltar', dubai: 'Asia/Dubai', 'abu dhabi': 'Asia/Dubai', bucharest: 'Europe/Bucharest',
+    london: 'Europe/London', paris: 'Europe/Paris', 'saint-tropez': 'Europe/Paris', 'st tropez': 'Europe/Paris', cannes: 'Europe/Paris',
+    nice: 'Europe/Paris', monaco: 'Europe/Monaco', milan: 'Europe/Rome', rome: 'Europe/Rome', sardinia: 'Europe/Rome',
+    sardaigne: 'Europe/Rome', porto: 'Europe/Lisbon', lisbon: 'Europe/Lisbon', athens: 'Europe/Athens', mykonos: 'Europe/Athens',
+    greece: 'Europe/Athens', geneva: 'Europe/Zurich', zurich: 'Europe/Zurich', madrid: 'Europe/Madrid', marbella: 'Europe/Madrid',
+    ibiza: 'Europe/Madrid', bahamas: 'America/Nassau', nassau: 'America/Nassau', 'new york': 'America/New_York',
+    miami: 'America/New_York', 'tel aviv': 'Asia/Jerusalem', israel: 'Asia/Jerusalem',
+  };
+  function tzFor(l) {
+    const hay = `${l.city || ''} ${l.name || ''} ${l.country || ''}`.toLowerCase();
+    const hit = Object.keys(TZ).find((k) => hay.includes(k));
+    return hit ? TZ[hit] : null;
+  }
+  const localTime = (tz) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date());
+
+  const DOC = { passport: 'Passport', id_card: 'ID card', driving_licence: 'Driving licence', work_permit: 'Work permit', contract: 'Contract', certification: 'Certification', other: 'Document' };
+  const PROC = { intrusion: 'Intrusion alarm', fire: 'Fire alarm', evacuation: 'Evacuation', medical: 'Medical', other: 'Other' };
+  const CAT = { police: 'Police', fire: 'Fire service', hospital: 'Hospital', supplier: 'Suppliers', household: 'Household staff', family_office: 'Family office', other: 'Other' };
+  const RISK = { low: ['Low risk', 'good'], medium: ['Medium risk', 'warn'], high: ['High risk', 'bad'], critical: ['Critical risk', 'bad'] };
+  const INV = { received: ['Received', 'warn'], approved: ['Approved', ''], paid: ['Paid', 'good'] };
+
+  function expiryTag(d) {
+    if (!d) return '<span class="tag">No expiry date</span>';
+    const n = daysUntil(d);
+    if (n < 0) return `<span class="tag bad">Expired on ${esc(fmtDate(d))}</span>`;
+    if (n <= 30) return `<span class="tag bad">Expires in ${n} day${n === 1 ? '' : 's'}</span>`;
+    if (n <= 60) return `<span class="tag warn">Expires in ${n} days</span>`;
+    return `<span class="tag">Valid until ${esc(fmtDate(d))}</span>`;
+  }
+
+  /* ---------- État ---------- */
+  const S = { me: null, families: [], locations: [], suppliers: [], alerts: { expiring: [], invoices: [], actions: [], trips: [] }, timer: null };
+  const famName = (id) => (S.families.find((f) => f.id === id) || {}).name || '';
+  const locById = (id) => S.locations.find((l) => l.id === id);
+  const locLabel = (id) => { const l = locById(id); return l ? (l.city && l.city !== l.name ? `${l.name} (${l.city})` : l.name) : ''; };
+  const supName = (id) => (S.suppliers.find((s) => s.id === id) || {}).company || '';
+  const canEdit = () => S.me && ['admin', 'editor'].includes(S.me.role);
+  const logAccess = (action, type, id, path) => { db.rpc('log_access', { p_action: action, p_entity_type: type, p_entity_id: id || null, p_file_path: path || null }).then(() => {}, () => {}); };
+
+  /* ---------- Fenêtre ---------- */
+  function openModal(title, html) {
+    const ov = document.createElement('div');
+    ov.className = 'overlay';
+    ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="sheet-head"><h2 class="h-card">${esc(title)}</h2>
+      <button type="button" class="x" data-close aria-label="Close">✕</button></div>${html}</div>`;
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    function close() { ov.remove(); document.removeEventListener('keydown', onKey); }
+    ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+    $$('[data-close]', ov).forEach((b) => { b.onclick = close; });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(ov);
+    const first = $('input, select, textarea', ov);
+    if (first) first.focus(); else $('.x', ov).focus();
+    return { el: $('.sheet', ov), close };
+  }
+
+  /* ---------- Écrans de connexion ---------- */
+  function authScreen(inner) {
+    clearInterval(S.timer);
+    app.innerHTML = `<main class="center"><div class="auth"><p class="brand-big">Amcari</p>${inner}</div></main>`;
+  }
+
+  function viewLogin(msg) {
+    authScreen(`<p class="muted">Security portal. Access by invitation only.</p>
+      <form id="f" class="stack" novalidate>
+        <label>Email<input type="email" id="email" autocomplete="username" required></label>
+        <label>Password<input type="password" id="pw" autocomplete="current-password" required></label>
+        <p class="error" id="err" role="alert" ${msg ? '' : 'hidden'}>${esc(msg || '')}</p>
+        <button class="btn primary big" type="submit">Sign in</button>
+        <button class="link" type="button" id="forgot">Forgot your password?</button>
+      </form>`);
+    const err = $('#err');
+    $('#f').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $('#f button[type=submit]');
+      btn.disabled = true;
+      const { error } = await db.auth.signInWithPassword({ email: $('#email').value.trim(), password: $('#pw').value });
+      btn.disabled = false;
+      if (error) return showErr(err, 'Incorrect email or password.');
+      afterLogin();
+    };
+    $('#forgot').onclick = async () => {
+      const email = $('#email').value.trim();
+      if (!email) return showErr(err, 'Type your email above first, then tap “Forgot your password?” again.');
+      const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+      showErr(err, error ? error.message : 'If this email has an account, a link to choose a new password is on its way.');
+    };
+  }
+
+  function viewSetPassword() {
+    authScreen(`<form id="f" class="stack" novalidate>
+        <h1 class="h-card">Choose your password</h1>
+        <p class="muted small">At least 10 characters.</p>
+        <label>New password<input type="password" id="pw" autocomplete="new-password"></label>
+        <label>Type it again<input type="password" id="pw2" autocomplete="new-password"></label>
+        <p class="error" id="err" role="alert" hidden></p>
+        <button class="btn primary big" type="submit">Save password</button>
+      </form>`);
+    $('#f').onsubmit = async (e) => {
+      e.preventDefault();
+      const pw = $('#pw').value;
+      if (pw.length < 10) return showErr($('#err'), 'The password needs at least 10 characters.');
+      if (pw !== $('#pw2').value) return showErr($('#err'), 'The two passwords are different.');
+      const { error } = await db.auth.updateUser({ password: pw });
+      if (error) return showErr($('#err'), error.message);
+      history.replaceState(null, '', location.pathname);
+      afterLogin();
+    };
+  }
+
+  async function viewMfaEnroll() {
+    authScreen('<p class="muted">One moment…</p>');
+    const { data: list } = await db.auth.mfa.listFactors();
+    for (const f of (list && list.all) || []) {
+      if (f.status !== 'verified') await db.auth.mfa.unenroll({ factorId: f.id });
+    }
+    const { data, error } = await db.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Authenticator ${Date.now()}` });
+    if (error) {
+      authScreen(`<p class="error">${esc(error.message)}</p><button class="btn" id="out">Sign out</button>`);
+      $('#out').onclick = signOut;
+      return;
+    }
+    authScreen(`<form id="f" class="stack" novalidate>
+        <h1 class="h-card">Set up the two-step login</h1>
+        <ol class="steps">
+          <li>Open an authenticator app on your phone (Google Authenticator, Microsoft Authenticator…).</li>
+          <li>Scan this code with the app.</li>
+          <li>Type the 6-digit code the app shows.</li>
+        </ol>
+        <img class="qr" id="qr" alt="Code to scan with the authenticator app" width="200" height="200">
+        <details><summary class="small">Can’t scan? Type this key in the app</summary><p class="key">${esc(data.totp.secret)}</p></details>
+        <label>6-digit code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+        <p class="error" id="err" role="alert" hidden></p>
+        <button class="btn primary big" type="submit">Confirm</button>
+        <button class="link" type="button" id="out">Sign out</button>
+      </form>`);
+    $('#qr').src = data.totp.qr_code;
+    bindCode(data.id);
+  }
+
+  function viewMfaChallenge(factorId) {
+    authScreen(`<form id="f" class="stack" novalidate>
+        <h1 class="h-card">Two-step login</h1>
+        <p class="muted">Type the 6-digit code from your authenticator app.</p>
+        <label>6-digit code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+        <p class="error" id="err" role="alert" hidden></p>
+        <button class="btn primary big" type="submit">Confirm</button>
+        <button class="link" type="button" id="out">Sign out</button>
+      </form>`);
+    bindCode(factorId);
+  }
+
+  function bindCode(factorId) {
+    $('#out').onclick = signOut;
+    $('#f').onsubmit = async (e) => {
+      e.preventDefault();
+      const code = $('#code').value.replace(/\D/g, '');
+      if (code.length !== 6) return showErr($('#err'), 'Type the 6 digits shown in the app.');
+      const btn = $('#f button[type=submit]');
+      btn.disabled = true;
+      const { error } = await db.auth.mfa.challengeAndVerify({ factorId, code });
+      btn.disabled = false;
+      if (error) return showErr($('#err'), 'This code did not work. Wait for the next code in the app and try again.');
+      afterLogin();
+    };
+  }
+
+  function viewNoAccess() {
+    authScreen(`<p>Your account is created but has no access yet.</p>
+      <p class="muted">Ask the portal administrator to give you a role, then sign in again.</p>
+      <button class="btn" id="out">Sign out</button>`);
+    $('#out').onclick = signOut;
+  }
+
+  async function signOut() {
+    S.me = null;
+    await db.auth.signOut();
+    viewLogin();
+  }
+
+  /* ---------- Démarrage ---------- */
+  async function afterLogin() {
+    try {
+      const { data: aal } = await db.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (!aal || aal.currentLevel !== 'aal2') {
+        const { data: f } = await db.auth.mfa.listFactors();
+        const totp = ((f && f.totp) || []).find((x) => x.status === 'verified');
+        return totp ? viewMfaChallenge(totp.id) : viewMfaEnroll();
+      }
+      const { data: { user } } = await db.auth.getUser();
+      const { data: me } = await db.from('portal_users').select('*').eq('id', user.id).maybeSingle();
+      if (!me || !me.role || !me.active) return viewNoAccess();
+      S.me = me;
+      await loadBase();
+      viewHome();
+    } catch (err) {
+      authScreen(`<p class="error">${esc(err && err.message ? err.message : String(err))}</p>
+        <button class="btn" id="retry">Try again</button> <button class="link" id="out">Sign out</button>`);
+      $('#retry').onclick = afterLogin;
+      $('#out').onclick = signOut;
+    }
+  }
+
+  async function loadBase() {
+    const res = await Promise.all([
+      db.from('family_offices').select('*').order('name'),
+      db.from('locations').select('*').eq('archived', false).order('name'),
+      db.from('suppliers').select('id, company, service, family_office_id, active').order('company'),
+      db.from('v_expiring_documents').select('*').order('expiry_date'),
+      db.from('v_pending_invoices').select('*').order('invoice_date'),
+      db.from('v_open_actions').select('*').order('deadline', { ascending: true, nullsFirst: false }),
+      db.from('v_trips_missing_assessment').select('id'),
+    ]);
+    const bad = res.find((r) => r.error);
+    if (bad) throw bad.error;
+    const [f, l, s, e, i, a, t] = res.map((r) => r.data || []);
+    Object.assign(S, { families: f, locations: l, suppliers: s });
+    S.alerts = { expiring: e, invoices: i, actions: a, trips: t.map((x) => x.id) };
+  }
+
+  /* ---------- Structure de page ---------- */
+  function shell(inner) {
+    clearInterval(S.timer);
+    app.innerHTML = `<header class="topbar">
+        <button class="brand" id="home" aria-label="Back to all locations">Amcari</button>
+        <span class="muted small who">${esc(S.me.full_name || S.me.email || '')}</span>
+        <button class="link" id="out">Sign out</button>
+      </header><main class="content" id="main">${inner}</main>`;
+    $('#home').onclick = () => viewHome();
+    $('#out').onclick = signOut;
+    window.scrollTo(0, 0);
+  }
+
+  function startClocks() {
+    const tickClocks = () => $$('[data-tz]').forEach((el) => { el.textContent = localTime(el.dataset.tz); });
+    clearInterval(S.timer);
+    S.timer = setInterval(tickClocks, 30000);
+  }
+
+  /* ---------- Accueil ---------- */
+  function viewHome() {
+    const a = S.alerts;
+    const watch = (key, n, label) => `<button class="watch${n ? ' is-on' : ''}" data-alert="${key}"><strong>${n}</strong><span>${label}</span></button>`;
+    shell(`
+      <section class="search">
+        <label class="sr-only" for="q">Search</label>
+        <input type="search" id="q" placeholder="Search a property, a person, a supplier or a contact" autocomplete="off">
+        <div class="results" id="results" hidden></div>
+      </section>
+      <section class="watch-list" aria-label="Things to check">
+        ${watch('expiring', a.expiring.length, 'Staff documents expiring within 60 days')}
+        ${watch('invoices', a.invoices.length, 'Invoices not paid yet')}
+        ${watch('actions', a.actions.length, 'Open actions from audits')}
+        ${watch('trips', a.trips.length, 'Upcoming trips without a risk assessment')}
+      </section>
+      ${canEdit() ? `<div class="row-end"><button class="btn" data-add="property">Add a property</button>
+        <button class="btn" data-add="trip">Add a trip</button></div>` : ''}
+      ${S.families.length ? S.families.map(familyHtml).join('') : '<p class="empty">No family office is visible with this account.</p>'}
+      <div><button class="btn" id="suppliers">All suppliers</button></div>`);
+
+    $$('[data-loc]').forEach((b) => { b.onclick = () => viewLocation(b.dataset.loc); });
+    $$('[data-alert]').forEach((b) => { b.onclick = () => alertModal(b.dataset.alert); });
+    $$('[data-add]').forEach((b) => { b.onclick = () => addLocationModal(b.dataset.add); });
+    $('#suppliers').onclick = suppliersModal;
+    bindSearch();
+    startClocks();
+  }
+
+  function familyHtml(f) {
+    const today = isoToday();
+    const mine = S.locations.filter((l) => l.family_office_id === f.id);
+    const props = mine.filter((l) => l.kind === 'property');
+    const trips = mine.filter((l) => l.kind === 'trip');
+    const upcoming = trips.filter((t) => t.end_date >= today).sort((x, y) => (x.start_date < y.start_date ? -1 : 1));
+    const past = trips.filter((t) => t.end_date < today).sort((x, y) => (x.start_date > y.start_date ? -1 : 1));
+    return `<section class="family" aria-labelledby="fam-${f.id}">
+      <h2 class="h-fam" id="fam-${f.id}">${esc(f.name)}</h2>
+      <div class="props">${props.length ? props.map(propHtml).join('') : '<p class="empty">No property yet.</p>'}</div>
+      <h3 class="h-sub">Trips</h3>
+      ${upcoming.length ? `<ul class="trips">${upcoming.map(tripHtml).join('')}</ul>` : '<p class="empty">No trip planned.</p>'}
+      ${past.length ? `<details class="past"><summary>Past trips (${past.length})</summary><ul class="trips">${past.map(tripHtml).join('')}</ul></details>` : ''}
+    </section>`;
+  }
+
+  function propHtml(l) {
+    const tz = tzFor(l);
+    const city = l.city || l.name;
+    return `<button class="prop" data-loc="${l.id}">
+      ${tz ? `<span class="prop-time" data-tz="${tz}" title="Local time">${localTime(tz)}</span>` : ''}
+      <span class="prop-city">${esc(city)}</span>
+      ${l.name !== city ? `<span class="prop-name">${esc(l.name)}</span>` : ''}
+    </button>`;
+  }
+
+  function tripHtml(l) {
+    const today = isoToday();
+    const missing = S.alerts.trips.includes(l.id);
+    const now = l.start_date <= today && l.end_date >= today;
+    return `<li><button class="trip" data-loc="${l.id}">
+      <span class="trip-dates">${esc(fmtShort(l.start_date))} – ${esc(fmtDate(l.end_date))}</span>
+      <span class="trip-place">${esc(l.city || l.name)}${l.country ? `, ${esc(l.country)}` : ''}</span>
+      ${now ? '<span class="tag good">In progress</span>' : ''}
+      ${missing ? '<span class="tag bad">Risk assessment missing</span>' : ''}
+    </button></li>`;
+  }
+
+  /* ---------- Recherche ---------- */
+  function bindSearch() {
+    const input = $('#q');
+    const box = $('#results');
+    let timer = null;
+    let seq = 0;
+    input.oninput = () => { clearTimeout(timer); timer = setTimeout(() => run(input.value), 280); };
+    input.onkeydown = (e) => { if (e.key === 'Escape') { input.value = ''; box.hidden = true; } };
+
+    async function run(raw) {
+      const q = raw.trim();
+      if (q.length < 2) { box.hidden = true; return; }
+      const id = ++seq;
+      const safe = q.replace(/[%*,.()"\\]/g, ' ').trim();
+      const low = q.toLowerCase();
+      const locs = S.locations.filter((l) => [l.name, l.city, l.country, l.address].some((x) => x && x.toLowerCase().includes(low))).slice(0, 8);
+      const sups = S.suppliers.filter((s) => s.company.toLowerCase().includes(low)).slice(0, 8);
+      let staff = [];
+      let contacts = [];
+      if (safe) {
+        const [st, co] = await Promise.all([
+          db.from('staff').select('id, full_name, role_title, family_office_id, active').ilike('full_name', `%${safe}%`).limit(8),
+          db.from('contacts').select('*').or(`name.ilike.*${safe}*,organisation.ilike.*${safe}*`).limit(8),
+        ]);
+        staff = st.data || [];
+        contacts = co.data || [];
+      }
+      if (id !== seq) return;
+      const group = (title, items) => (items.length ? `<h3>${title}</h3>${items.join('')}` : '');
+      const html = [
+        group('Properties and trips', locs.map((l) => `<button class="res" data-r-loc="${l.id}"><span>${esc(l.name)}</span>
+          <small>${esc(famName(l.family_office_id))}, ${l.kind === 'trip' ? `trip ${esc(fmtShort(l.start_date))} – ${esc(fmtDate(l.end_date))}` : 'property'}</small></button>`)),
+        group('People', staff.map((p) => `<button class="res" data-r-staff="${p.id}"><span>${esc(p.full_name)}</span>
+          <small>${esc([p.role_title, famName(p.family_office_id), p.active ? '' : 'archived'].filter(Boolean).join(', '))}</small></button>`)),
+        group('Suppliers', sups.map((s) => `<button class="res" data-r-sup="${s.id}"><span>${esc(s.company)}</span>
+          <small>${esc([s.service, famName(s.family_office_id), s.active ? '' : 'archived'].filter(Boolean).join(', '))}</small></button>`)),
+        group('Contacts', contacts.map((c, i) => `<button class="res" data-r-contact="${i}"><span>${esc(c.name)}</span>
+          <small>${esc([c.organisation, CAT[c.category], c.location_id ? locLabel(c.location_id) : famName(c.family_office_id)].filter(Boolean).join(', '))}</small></button>`)),
+      ].join('');
+      box.innerHTML = html || '<p class="empty" style="padding:.5rem">Nothing found. Check the spelling or try fewer letters.</p>';
+      box.hidden = false;
+      $$('[data-r-loc]', box).forEach((b) => { b.onclick = () => viewLocation(b.dataset.rLoc); });
+      $$('[data-r-staff]', box).forEach((b) => { b.onclick = () => staffModal(b.dataset.rStaff); });
+      $$('[data-r-sup]', box).forEach((b) => { b.onclick = () => supplierModal(b.dataset.rSup); });
+      $$('[data-r-contact]', box).forEach((b) => { b.onclick = () => contactModal(contacts[+b.dataset.rContact]); });
+    }
+  }
+
+  /* ---------- Listes d'alertes ---------- */
+  function alertModal(key) {
+    const a = S.alerts;
+    let title = '';
+    let body = '';
+    if (key === 'expiring') {
+      title = 'Staff documents expiring';
+      body = a.expiring.length ? `<ul class="list">${a.expiring.map((d) => `<li><button class="res" data-staff="${d.staff_id}">
+        <span><strong>${esc(d.full_name)}</strong>, ${esc(DOC[d.doc_type] || d.doc_type)}${d.title ? ` (${esc(d.title)})` : ''}</span>
+        <span>${expiryTag(d.expiry_date)} <small>${esc(famName(d.family_office_id))}</small></span></button></li>`).join('')}</ul>`
+        : '<p class="empty">No document expires in the next 60 days.</p>';
+    } else if (key === 'invoices') {
+      title = 'Invoices not paid yet';
+      body = a.invoices.length ? `<ul class="list">${a.invoices.map((i) => `<li><button class="res" data-go="${i.location_id || ''}">
+        <span class="line"><span class="num">${esc(money(i.amount, i.currency))}</span><strong>${esc(supName(i.supplier_id) || 'Supplier not set')}</strong>
+        <span class="tag ${INV[i.status][1]}">${INV[i.status][0]}</span></span>
+        <small>${esc(fmtDate(i.invoice_date))}${i.location_id ? `, ${esc(locLabel(i.location_id))}` : ''}, ${esc(famName(i.family_office_id))}</small></button></li>`).join('')}</ul>`
+        : '<p class="empty">All invoices are paid.</p>';
+    } else if (key === 'actions') {
+      title = 'Open actions from audits';
+      body = a.actions.length ? `<ul class="list">${a.actions.map((x) => {
+        const late = x.deadline && daysUntil(x.deadline) < 0;
+        return `<li><button class="res" data-go="${x.location_id}"><span><strong>${esc(x.description)}</strong></span>
+          <small>${esc([x.owner ? `Owner: ${x.owner}` : '', x.deadline ? `Deadline: ${fmtDate(x.deadline)}` : 'No deadline', locLabel(x.location_id)].filter(Boolean).join(', '))}</small>
+          ${late ? '<span><span class="tag bad">Late</span></span>' : ''}</button></li>`;
+      }).join('')}</ul>` : '<p class="empty">No open action.</p>';
+    } else {
+      title = 'Trips without a risk assessment';
+      const trips = a.trips.map(locById).filter(Boolean).sort((x, y) => (x.start_date < y.start_date ? -1 : 1));
+      body = trips.length ? `<ul class="list">${trips.map((l) => `<li><button class="res" data-go="${l.id}">
+        <span><strong>${esc(l.city || l.name)}</strong>, ${esc(fmtShort(l.start_date))} – ${esc(fmtDate(l.end_date))}</span>
+        <small>${esc(famName(l.family_office_id))}${daysUntil(l.start_date) >= 0 ? `, starts in ${daysUntil(l.start_date)} day(s)` : ', in progress'}</small></button></li>`).join('')}</ul>`
+        : '<p class="empty">Every upcoming trip has a completed risk assessment.</p>';
+    }
+    const { el, close } = openModal(title, body);
+    $$('[data-staff]', el).forEach((b) => { b.onclick = () => { close(); staffModal(b.dataset.staff); }; });
+    $$('[data-go]', el).forEach((b) => { b.onclick = () => { if (b.dataset.go) { close(); viewLocation(b.dataset.go); } }; });
+  }
+
+  /* ---------- Ajouter une propriété ou un voyage ---------- */
+  function addLocationModal(kind) {
+    const { el, close } = openModal(kind === 'trip' ? 'Add a trip' : 'Add a property', `<form class="stack" novalidate>
+      <div class="two">
+        <label>Family office<select id="fo">${S.families.map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select></label>
+        <label>Type<select id="kind"><option value="property" ${kind === 'property' ? 'selected' : ''}>Property</option>
+          <option value="trip" ${kind === 'trip' ? 'selected' : ''}>Trip or rental</option></select></label>
+      </div>
+      <label>Name<input id="name" placeholder="Example: Villa Sardinia, July"></label>
+      <div class="two"><label>City<input id="city"></label><label>Country<input id="country"></label></div>
+      <label>Address<input id="address"></label>
+      <div class="two" id="dates"><label>Arrival<input type="date" id="start"></label><label>Departure<input type="date" id="end"></label></div>
+      <p class="error" id="err" role="alert" hidden></p>
+      <div class="row-end"><button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save</button></div></form>`);
+    const dates = $('#dates', el);
+    const syncDates = () => { dates.hidden = $('#kind', el).value !== 'trip'; };
+    $('#kind', el).onchange = syncDates;
+    syncDates();
+    $('form', el).onsubmit = async (e) => {
+      e.preventDefault();
+      const err = $('#err', el);
+      const k = $('#kind', el).value;
+      const row = {
+        family_office_id: $('#fo', el).value, kind: k,
+        name: $('#name', el).value.trim(), city: $('#city', el).value.trim() || null,
+        country: $('#country', el).value.trim() || null, address: $('#address', el).value.trim() || null,
+        start_date: k === 'trip' ? $('#start', el).value || null : null,
+        end_date: k === 'trip' ? $('#end', el).value || null : null,
+      };
+      if (!row.name) return showErr(err, 'Give it a name.');
+      if (k === 'trip' && (!row.start_date || !row.end_date)) return showErr(err, 'A trip needs an arrival and a departure date.');
+      if (k === 'trip' && row.end_date < row.start_date) return showErr(err, 'The departure must be on or after the arrival.');
+      const btn = $('button[type=submit]', el);
+      btn.disabled = true;
+      const { data, error } = await db.from('locations').insert(row).select('id').single();
+      if (error) { btn.disabled = false; return showErr(err, error.message); }
+      await loadBase();
+      close();
+      viewLocation(data.id);
+    };
+  }
+
+  /* ---------- Fiche d'un lieu ---------- */
+  async function viewLocation(id) {
+    const l = locById(id);
+    if (!l) return viewHome();
+    shell('<p class="muted">Loading…</p>');
+    logAccess('view', 'location', id);
+    const [pr, ct, st, po, inv, au] = await Promise.all([
+      db.from('emergency_procedures').select('*').eq('location_id', id).order('sort_order'),
+      db.from('contacts').select('*').or(`location_id.eq.${id},and(location_id.is.null,family_office_id.eq.${l.family_office_id})`).order('category').order('name'),
+      db.from('staff_locations').select('staff(*, suppliers(company), staff_documents(*))').eq('location_id', id),
+      db.from('post_orders').select('*').eq('location_id', id).order('version', { ascending: false }),
+      db.from('invoices').select('*').eq('location_id', id).order('invoice_date', { ascending: false }),
+      db.from('assessments').select('*, assessment_actions(status)').eq('location_id', id).order('assessed_on', { ascending: false }),
+    ]);
+    const firstErr = [pr, ct, st, po, inv, au].find((r) => r.error);
+    const procs = pr.data || [];
+    const contacts = ct.data || [];
+    const staff = (st.data || []).map((r) => r.staff).filter(Boolean)
+      .sort((x, y) => (x.active === y.active ? x.full_name.localeCompare(y.full_name) : x.active ? -1 : 1));
+    const orders = po.data || [];
+    const invoices = inv.data || [];
+    const audits = au.data || [];
+    const tz = tzFor(l);
+    const city = l.city || l.name;
+    const emergencyCalls = contacts.filter((c) => c.is_emergency && c.phone);
+
+    const sections = [
+      ['emergency', 'Emergency'], ['contacts', 'Contacts'], ['staff', 'Staff'],
+      ['orders', 'Post orders'], ['invoices', 'Invoices'], ['audits', l.kind === 'trip' ? 'Risk assessment' : 'Audits'],
+    ];
+
+    shell(`
+      <button class="link back" id="back">All locations</button>
+      ${firstErr ? `<p class="banner" role="alert">Part of this page could not load: ${esc(firstErr.error.message)}</p>` : ''}
+      <header class="loc-head">
+        <p class="muted">${esc(famName(l.family_office_id))}, ${l.kind === 'trip' ? 'trip or rental' : 'property'}</p>
+        <h1 class="loc-city">${esc(city)}</h1>
+        ${l.name !== city ? `<p><strong>${esc(l.name)}</strong></p>` : ''}
+        <ul class="facts">
+          ${l.kind === 'trip' ? `<li>Stay <b>${esc(fmtShort(l.start_date))} – ${esc(fmtDate(l.end_date))}</b></li>` : ''}
+          ${tz ? `<li>Local time <b data-tz="${tz}">${localTime(tz)}</b></li>` : ''}
+          ${l.address ? `<li>${esc(l.address)}${l.country ? `, ${esc(l.country)}` : ''}</li>` : l.country ? `<li>${esc(l.country)}</li>` : ''}
+          ${l.onedrive_link ? `<li><a href="${esc(l.onedrive_link)}" target="_blank" rel="noopener">OneDrive folder</a></li>` : ''}
+        </ul>
+        ${l.notes ? `<p class="pre muted">${esc(l.notes)}</p>` : ''}
+      </header>
+      <nav class="jump" aria-label="Sections">${sections.map(([k, t]) => `<button data-jump="sec-${k}">${t}</button>`).join('')}</nav>
+
+      <section class="sec" id="sec-emergency"><h2 class="h-sec">Emergency</h2>
+        ${emergencyCalls.length ? `<div class="calls">${emergencyCalls.map((c) => `<a class="btn" href="tel:${esc(tel(c.phone))}">${esc(c.name)}: ${esc(c.phone)}</a>`).join('')}</div>` : ''}
+        ${procs.length ? `<div class="procs">${procs.map((p) => `<article class="proc proc-${esc(p.kind)}">
+            <p class="muted small" style="margin:0">${esc(PROC[p.kind] || p.kind)}</p><h3>${esc(p.title)}</h3><p class="pre">${esc(p.steps)}</p></article>`).join('')}</div>`
+          : '<p class="empty">No emergency procedure written for this location yet.</p>'}
+      </section>
+
+      <section class="sec" id="sec-contacts"><h2 class="h-sec">Contacts</h2>${contactsHtml(contacts)}</section>
+
+      <section class="sec" id="sec-staff"><h2 class="h-sec">Staff (${staff.filter((s) => s.active).length})</h2>
+        ${staff.length ? `<ul class="list">${staff.map(staffItemHtml).join('')}</ul>` : '<p class="empty">Nobody is assigned to this location yet.</p>'}
+      </section>
+
+      <section class="sec" id="sec-orders"><h2 class="h-sec">Post orders</h2>${ordersHtml(orders)}</section>
+
+      <section class="sec" id="sec-invoices"><h2 class="h-sec">Invoices</h2>${invoicesHtml(invoices)}</section>
+
+      <section class="sec" id="sec-audits"><h2 class="h-sec">${l.kind === 'trip' ? 'Risk assessment' : 'Audits and assessments'}</h2>${auditsHtml(audits, l)}</section>
+    `);
+
+    $('#back').onclick = () => viewHome();
+    $$('[data-jump]').forEach((b) => { b.onclick = () => document.getElementById(b.dataset.jump).scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth' }); });
+    $$('[data-staff]').forEach((b) => { b.onclick = () => staffModal(b.dataset.staff); });
+    bindFiles(document);
+    startClocks();
+  }
+
+  function contactsHtml(contacts) {
+    if (!contacts.length) return '<p class="empty">No contact saved for this location yet.</p>';
+    const byCat = {};
+    contacts.forEach((c) => { (byCat[c.category] = byCat[c.category] || []).push(c); });
+    return Object.keys(CAT).filter((k) => byCat[k]).map((k) => `<div class="stack" style="gap:.4rem">
+      <h3 class="h-sub" style="margin:0">${CAT[k]}</h3>
+      <ul class="list">${byCat[k].map((c) => `<li><div class="line"><strong>${esc(c.name)}</strong>
+          ${c.organisation ? `<span class="muted">${esc(c.organisation)}</span>` : ''}
+          ${c.location_id ? '' : '<span class="tag">All locations</span>'}</div>
+        <div class="line">${c.phone ? `<a href="tel:${esc(tel(c.phone))}">${esc(c.phone)}</a>` : ''}
+          ${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</div>
+        ${c.notes ? `<p class="pre muted small">${esc(c.notes)}</p>` : ''}</li>`).join('')}</ul></div>`).join('');
+  }
+
+  function docsHtml(docs) {
+    if (!docs || !docs.length) return '<p class="muted small" style="margin:.2rem 0 0">No document uploaded.</p>';
+    return `<ul class="docs">${docs.slice().sort((a, b) => String(a.expiry_date || '9999').localeCompare(String(b.expiry_date || '9999'))).map((d) => `<li>
+      <span>${esc(DOC[d.doc_type] || d.doc_type)}${d.title ? ` (${esc(d.title)})` : ''}</span>
+      ${['passport', 'id_card', 'driving_licence', 'work_permit', 'certification'].includes(d.doc_type) || d.expiry_date ? expiryTag(d.expiry_date) : ''}
+      ${d.file_path ? `<button class="link" data-file="${esc(d.file_path)}" data-type="staff_document" data-id="${d.id}">Open</button>` : ''}
+      ${d.onedrive_link ? `<a class="link" href="${esc(d.onedrive_link)}" target="_blank" rel="noopener">OneDrive</a>` : ''}</li>`).join('')}</ul>`;
+  }
+
+  function staffItemHtml(s) {
+    return `<li class="${s.active ? '' : 'is-archived'}">
+      <div class="line"><button class="link" style="color:var(--ink);font-weight:600;font-size:1rem" data-staff="${s.id}">${esc(s.full_name)}</button>
+        ${s.role_title ? `<span>${esc(s.role_title)}</span>` : ''}
+        ${s.suppliers ? `<span class="muted">${esc(s.suppliers.company)}</span>` : ''}
+        ${s.active ? '' : '<span class="tag">Archived</span>'}</div>
+      <div class="line small">${s.phone ? `<a href="tel:${esc(tel(s.phone))}">${esc(s.phone)}</a>` : ''}
+        ${(s.languages || []).length ? `<span class="muted">Speaks ${esc(s.languages.join(', '))}</span>` : ''}</div>
+      ${docsHtml(s.staff_documents)}
+    </li>`;
+  }
+
+  function orderBody(o) {
+    return `${o.content ? `<p class="pre">${esc(o.content)}</p>` : ''}
+      ${o.file_path ? `<div><button class="btn" data-file="${esc(o.file_path)}" data-type="post_order" data-id="${o.id}">Open the PDF</button></div>` : ''}`;
+  }
+  function ordersHtml(orders) {
+    if (!orders.length) return '<p class="empty">No post orders for this location yet.</p>';
+    const [last, ...older] = orders;
+    return `<article class="order"><p class="muted small" style="margin:0">Current version ${last.version}, ${esc(fmtDate(last.created_at))}</p>
+        <h3>${esc(last.title)}</h3>${orderBody(last)}</article>
+      ${older.length ? `<details class="older"><summary>Earlier versions (${older.length})</summary><div class="stack" style="margin-top:.5rem">
+        ${older.map((o) => `<details class="order"><summary><strong>Version ${o.version}</strong>, ${esc(fmtDate(o.created_at))}: ${esc(o.title)}</summary>${orderBody(o)}</details>`).join('')}
+      </div></details>` : ''}`;
+  }
+
+  function invoicesHtml(invoices) {
+    if (!invoices.length) return '<p class="empty">No invoice for this location yet.</p>';
+    const sum = (list) => {
+      const t = {};
+      list.forEach((i) => { t[i.currency] = (t[i.currency] || 0) + Number(i.amount || 0); });
+      return Object.entries(t).map(([c, n]) => money(n, c)).join(', ') || money(0, '');
+    };
+    const unpaid = invoices.filter((i) => i.status !== 'paid');
+    return `<p class="totals">Total <b class="num">${esc(sum(invoices))}</b>${unpaid.length ? `, not paid yet <b class="num" style="color:var(--alert)">${esc(sum(unpaid))}</b>` : ''}</p>
+      <div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Supplier</th><th>Number</th><th class="r">Amount</th><th>Status</th><th></th></tr></thead>
+      <tbody>${invoices.map((i) => `<tr>
+        <td class="num">${esc(fmtDate(i.invoice_date))}</td>
+        <td>${esc(supName(i.supplier_id) || '–')}</td>
+        <td>${esc(i.invoice_number || '')}</td>
+        <td class="num r">${esc(money(i.amount, i.currency))}</td>
+        <td><span class="tag ${INV[i.status][1]}">${INV[i.status][0]}</span></td>
+        <td>${i.file_path ? `<button class="link" data-file="${esc(i.file_path)}" data-type="invoice" data-id="${i.id}">PDF</button>` : ''}
+          ${i.onedrive_link ? `<a class="link" href="${esc(i.onedrive_link)}" target="_blank" rel="noopener">OneDrive</a>` : ''}</td>
+      </tr>`).join('')}</tbody></table></div>`;
+  }
+
+  function auditsHtml(audits, l) {
+    if (!audits.length) {
+      return l.kind === 'trip'
+        ? '<p class="empty" style="color:var(--alert)">No risk assessment yet. It must be done before the family arrives.</p>'
+        : '<p class="empty">No audit recorded for this property yet.</p>';
+    }
+    return `<ul class="list">${audits.map((x) => {
+      const open = (x.assessment_actions || []).filter((a) => a.status !== 'done').length;
+      const risk = RISK[x.overall_risk];
+      return `<li><div class="line"><strong>${esc(x.title)}</strong>
+          <span class="muted">${x.kind === 'pre_trip' ? 'Pre-trip risk assessment' : 'Property audit'}, ${esc(fmtDate(x.assessed_on))}</span></div>
+        <div class="line">${risk ? `<span class="tag ${risk[1]}">${risk[0]}</span>` : ''}
+          <span class="tag ${x.status === 'completed' ? 'good' : 'warn'}">${x.status === 'completed' ? 'Completed' : 'Draft'}</span>
+          ${open ? `<span class="tag bad">${open} open action${open > 1 ? 's' : ''}</span>` : ''}</div>
+        ${x.summary ? `<p class="pre small">${esc(x.summary)}</p>` : ''}</li>`;
+    }).join('')}</ul>`;
+  }
+
+  /* ---------- Fichiers (liens signés d'une minute + journal des accès) ---------- */
+  function bindFiles(root) {
+    $$('[data-file]', root).forEach((b) => {
+      b.onclick = () => openFile(b.dataset.file, b.dataset.type, b.dataset.id);
+    });
+  }
+  async function openFile(path, type, id) {
+    const w = window.open('', '_blank');
+    const { data, error } = await db.storage.from('documents').createSignedUrl(path, 60);
+    if (error || !data) {
+      if (w) w.close();
+      alert(`This file could not be opened (${error ? error.message : 'unknown error'}).`);
+      return;
+    }
+    logAccess('download', type, id, path);
+    if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+  }
+
+  /* ---------- Fiches rapides ---------- */
+  async function staffModal(id) {
+    const { data: s, error } = await db.from('staff').select('*, suppliers(company), staff_documents(*), staff_locations(location_id)').eq('id', id).maybeSingle();
+    if (error || !s) { alert(error ? error.message : 'Person not found.'); return; }
+    logAccess('view', 'staff', id);
+    const locs = (s.staff_locations || []).map((x) => locById(x.location_id)).filter(Boolean);
+    const { el, close } = openModal(s.full_name, `<div class="stack">
+      <div class="line">${s.role_title ? `<span>${esc(s.role_title)}</span>` : ''}${s.suppliers ? `<span class="muted">${esc(s.suppliers.company)}</span>` : ''}
+        <span class="muted">${esc(famName(s.family_office_id))}</span>${s.active ? '' : '<span class="tag">Archived</span>'}</div>
+      <div class="line">${s.phone ? `<a class="btn" href="tel:${esc(tel(s.phone))}">Call ${esc(s.phone)}</a>` : ''}
+        ${s.email ? `<a class="btn" href="mailto:${esc(s.email)}">Email</a>` : ''}</div>
+      ${(s.languages || []).length ? `<p class="muted" style="margin:0">Speaks ${esc(s.languages.join(', '))}</p>` : ''}
+      <div><h3 class="h-sub" style="margin:0">Documents</h3>${docsHtml(s.staff_documents)}</div>
+      ${locs.length ? `<div><h3 class="h-sub" style="margin:0 0 .4rem">Assigned to</h3><div class="calls">${locs.map((l) => `<button class="btn" data-go="${l.id}">${esc(locLabel(l.id))}</button>`).join('')}</div></div>` : ''}
+      ${s.notes ? `<p class="pre muted">${esc(s.notes)}</p>` : ''}
+      ${s.onedrive_link ? `<a class="link" href="${esc(s.onedrive_link)}" target="_blank" rel="noopener">OneDrive folder</a>` : ''}
+    </div>`);
+    bindFiles(el);
+    $$('[data-go]', el).forEach((b) => { b.onclick = () => { close(); viewLocation(b.dataset.go); }; });
+  }
+
+  async function supplierModal(id) {
+    const { data: s, error } = await db.from('suppliers').select('*').eq('id', id).maybeSingle();
+    if (error || !s) { alert(error ? error.message : 'Supplier not found.'); return; }
+    const { el } = openModal(s.company, `<div class="stack">
+      <div class="line">${s.service ? `<span>${esc(s.service)}</span>` : ''}<span class="muted">${esc(famName(s.family_office_id))}</span>
+        ${s.active ? '<span class="tag good">Active</span>' : '<span class="tag">Archived</span>'}</div>
+      ${s.contact_name ? `<p style="margin:0">Contact: <strong>${esc(s.contact_name)}</strong></p>` : ''}
+      <div class="line">${s.phone ? `<a class="btn" href="tel:${esc(tel(s.phone))}">Call ${esc(s.phone)}</a>` : ''}
+        ${s.email ? `<a class="btn" href="mailto:${esc(s.email)}">Email</a>` : ''}
+        ${s.contract_path ? `<button class="btn" data-file="${esc(s.contract_path)}" data-type="supplier_contract" data-id="${s.id}">Open the contract</button>` : ''}</div>
+      ${s.notes ? `<p class="pre muted">${esc(s.notes)}</p>` : ''}
+      ${s.onedrive_link ? `<a class="link" href="${esc(s.onedrive_link)}" target="_blank" rel="noopener">OneDrive folder</a>` : ''}
+    </div>`);
+    bindFiles(el);
+  }
+
+  function contactModal(c) {
+    openModal(c.name, `<div class="stack">
+      <p class="muted" style="margin:0">${esc([c.organisation, CAT[c.category], c.location_id ? locLabel(c.location_id) : `${famName(c.family_office_id)}, all locations`].filter(Boolean).join(', '))}</p>
+      <div class="line">${c.phone ? `<a class="btn primary" href="tel:${esc(tel(c.phone))}">Call ${esc(c.phone)}</a>` : ''}
+        ${c.email ? `<a class="btn" href="mailto:${esc(c.email)}">Email</a>` : ''}</div>
+      ${c.notes ? `<p class="pre muted">${esc(c.notes)}</p>` : ''}
+    </div>`);
+  }
+
+  function suppliersModal() {
+    const body = S.families.map((f) => {
+      const list = S.suppliers.filter((s) => s.family_office_id === f.id);
+      return `<div class="stack" style="gap:.4rem;margin-bottom:1rem"><h3 class="h-sub" style="margin:0">${esc(f.name)}</h3>
+        ${list.length ? `<ul class="list">${list.map((s) => `<li class="${s.active ? '' : 'is-archived'}"><button class="res" data-sup="${s.id}">
+          <span><strong>${esc(s.company)}</strong>${s.active ? '' : ' <span class="tag">Archived</span>'}</span>
+          ${s.service ? `<small>${esc(s.service)}</small>` : ''}</button></li>`).join('')}</ul>` : '<p class="empty">No supplier yet.</p>'}</div>`;
+    }).join('');
+    const { el, close } = openModal('Suppliers', body || '<p class="empty">No supplier yet.</p>');
+    $$('[data-sup]', el).forEach((b) => { b.onclick = () => { close(); supplierModal(b.dataset.sup); }; });
+  }
+
+  /* ---------- Lancement ---------- */
+  document.addEventListener('click', (e) => {
+    const box = document.getElementById('results');
+    if (box && !e.target.closest('.search')) box.hidden = true;
+  });
+  db.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT' && S.me) { S.me = null; viewLogin('You have been signed out.'); }
+  });
+
+  (async () => {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return viewLogin();
+    if (NEEDS_PASSWORD) return viewSetPassword();
+    afterLogin();
+  })();
+  })();
+  </script>
+</body>
+</html>
