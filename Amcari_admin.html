@@ -1,0 +1,1110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0B1F26">
+  <title>Amcari · Editing portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* Page de mise à jour Amcari – mêmes couleurs et polices que la main courante Amcari.
+       L'élément fort : les villes en grand, avec l'heure locale de chaque propriété. */
+    :root {
+      --bg: #E9EFF0; --surface: #FFFFFF; --surface-2: #F3F6F7;
+      --ink: #0E2A33; --muted: #56707A; --line: #CCD8DC;
+      --signal: #B87A00; --signal-ink: #FFFFFF;
+      --ok: #1D7F4E; --alert: #BE2F37; --focus: #2C66A6;
+      --font: 'Barlow', 'Segoe UI', Roboto, Arial, sans-serif;
+      --num: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif;
+      color-scheme: light;
+      box-sizing: border-box;
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B1F26; --surface: #12303A; --surface-2: #0F2830;
+        --ink: #E4EDEF; --muted: #8EA7AE; --line: #234652;
+        --signal: #F2B134; --signal-ink: #1B1300;
+        --ok: #46C185; --alert: #FF6B6B; --focus: #F2B134;
+        color-scheme: dark;
+      }
+    }
+    html { scroll-padding-top: env(safe-area-inset-top, 0px); background: var(--bg); }
+    *, *::before, *::after { box-sizing: inherit; }
+    html, body { margin: 0; }
+    body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 17px; line-height: 1.45; -webkit-text-size-adjust: 100%; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:disabled { opacity: .55; cursor: default; }
+    a { color: inherit; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .muted { color: var(--muted); }
+    .small { font-size: .9rem; }
+    .pre { white-space: pre-wrap; margin: 0; }
+    .error { color: var(--alert); font-weight: 600; margin: 0; }
+    .empty { color: var(--muted); margin: .2rem 0; }
+    .stack { display: grid; gap: 1rem; }
+    .row-end { display: flex; justify-content: flex-end; gap: .6rem; flex-wrap: wrap; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+    @media (max-width: 480px) { .two { grid-template-columns: 1fr; } }
+
+    label { display: grid; gap: .3rem; font-weight: 600; font-size: .95rem; }
+    input, select, textarea {
+      font: inherit; font-weight: 400; color: var(--ink); background: var(--surface-2);
+      border: 1.5px solid var(--line); border-radius: 6px; padding: .65rem .8rem; width: 100%; min-height: 48px;
+    }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 46px;
+      padding: .55rem 1.1rem; border-radius: 6px; background: var(--surface); border: 1.5px solid var(--line);
+      font-weight: 600; text-decoration: none; color: var(--ink);
+    }
+    .btn.primary { background: var(--signal); border-color: var(--signal); color: var(--signal-ink); }
+    .btn.big { min-height: 56px; width: 100%; font-size: 1.05rem; }
+    .link { background: none; border: 0; padding: .25rem 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; font-size: .95rem; }
+
+    /* Connexion */
+    #app { min-height: 100vh; }
+    .center { min-height: 100vh; display: grid; place-items: center; padding: 1.25rem; }
+    .auth { width: min(100%, 400px); display: grid; gap: 1.1rem; }
+    .brand-big { font-family: var(--num); font-weight: 700; font-size: 2.8rem; letter-spacing: .03em; margin: 0; line-height: 1; }
+    .h-card { font-family: var(--num); font-weight: 600; font-size: 1.5rem; margin: 0; }
+
+    /* Barre du haut */
+    .topbar {
+      position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; display: flex; align-items: center; gap: 1rem;
+      min-height: 56px; padding: .4rem 1rem; background: var(--surface); border-bottom: 1px solid var(--line);
+    }
+    body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+    .brand { background: none; border: 0; padding: 0; font-family: var(--num); font-weight: 700; font-size: 1.45rem; letter-spacing: .04em; }
+    .who { margin-left: auto; }
+    @media (max-width: 480px) { .who { display: none; } .topbar .link { margin-left: auto; } }
+    .content { max-width: 1000px; margin: 0 auto; padding: 1.25rem 1rem 4rem; display: grid; gap: 1.7rem; }
+    .banner { margin: 0; padding: .7rem 1rem; border-radius: 6px; background: var(--alert); color: #fff; font-weight: 600; }
+
+    /* Recherche */
+    .search { position: relative; }
+    .search input { min-height: 56px; font-size: 1.05rem; background: var(--surface); }
+    .results {
+      position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 6; max-height: 62vh; overflow: auto;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .4rem;
+      box-shadow: 0 10px 28px rgba(4, 14, 18, .22);
+    }
+    .results h3 { margin: .5rem .5rem .15rem; font-size: .85rem; color: var(--muted); font-weight: 600; }
+    .res { display: grid; width: 100%; text-align: left; background: none; border: 0; padding: .5rem; border-radius: 6px; }
+    .res:hover, .res:focus-visible { background: var(--surface-2); }
+    .res small { color: var(--muted); }
+
+    /* Alertes */
+    .watch-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+    .watch {
+      display: flex; align-items: center; gap: .9rem; text-align: left; min-height: 58px; padding: .55rem .9rem;
+      background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--ok); border-radius: 6px;
+    }
+    .watch strong { font-family: var(--num); font-size: 1.8rem; line-height: 1; min-width: 2ch; font-variant-numeric: tabular-nums; }
+    .watch.is-on { border-left-color: var(--alert); }
+    .watch.is-on strong { color: var(--alert); }
+    @media (max-width: 560px) { .watch-list { grid-template-columns: 1fr; } }
+
+    /* Familles et propriétés */
+    .family { display: grid; gap: .8rem; }
+    .h-fam { font-family: var(--num); font-weight: 700; font-size: 2.1rem; line-height: 1.05; margin: 0; padding-bottom: .25rem; border-bottom: 2px solid var(--ink); }
+    .h-sub { font-size: 1rem; margin: .4rem 0 0; color: var(--muted); }
+    .props { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .6rem; }
+    .prop {
+      position: relative; display: grid; align-content: end; gap: .15rem; min-height: 124px; text-align: left;
+      background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .8rem 1rem;
+    }
+    .prop:hover { border-color: var(--ink); }
+    .prop-city { font-family: var(--num); font-weight: 700; font-size: 2.35rem; line-height: .95; letter-spacing: .01em; overflow-wrap: anywhere; }
+    .prop-name { color: var(--muted); font-size: .92rem; }
+    .prop-time { position: absolute; top: .65rem; right: .9rem; font-family: var(--num); font-weight: 600; font-size: 1.2rem; color: var(--signal); font-variant-numeric: tabular-nums; }
+    .trips { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+    .trip {
+      display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; width: 100%; text-align: left;
+      background: none; border: 0; border-bottom: 1px solid var(--line); padding: .7rem .2rem; min-height: 52px;
+    }
+    .trip:hover .trip-place { text-decoration: underline; text-underline-offset: 3px; }
+    .trip-dates { font-family: var(--num); font-weight: 600; font-size: 1.15rem; min-width: 11rem; font-variant-numeric: tabular-nums; }
+    .trip-place { font-weight: 600; flex: 1; }
+    .past summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: .4rem 0; }
+
+    .tag { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .8rem; font-weight: 600; background: var(--surface-2); border: 1px solid var(--line); white-space: nowrap; }
+    .tag.bad { background: var(--alert); border-color: var(--alert); color: #fff; }
+    .tag.warn { background: var(--signal); border-color: var(--signal); color: var(--signal-ink); }
+    .tag.good { background: var(--ok); border-color: var(--ok); color: #fff; }
+
+    /* Fiche d'un lieu */
+    .back { justify-self: start; }
+    .loc-head { display: grid; gap: .25rem; padding-bottom: .9rem; border-bottom: 2px solid var(--ink); }
+    .loc-head p { margin: 0; }
+    .loc-city { font-family: var(--num); font-weight: 700; font-size: 3.3rem; line-height: .95; margin: 0; overflow-wrap: anywhere; }
+    .facts { list-style: none; margin: .4rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; }
+    .facts b { font-family: var(--num); font-size: 1.15rem; font-weight: 600; }
+    .jump {
+      position: sticky; top: calc(env(safe-area-inset-top, 0px) + 56px); z-index: 4; display: flex; gap: .4rem;
+      overflow-x: auto; padding: .5rem 0; margin: -.8rem 0 0; background: var(--bg);
+    }
+    .jump button { flex: none; min-height: 40px; padding: .3rem .9rem; border-radius: 999px; background: var(--surface); border: 1.5px solid var(--line); font-weight: 600; font-size: .92rem; }
+    .sec { display: grid; gap: .7rem; scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 116px); }
+    .h-sec { font-family: var(--num); font-weight: 600; font-size: 1.55rem; margin: 0; }
+    .procs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .6rem; }
+    .proc { background: var(--surface); border: 1px solid var(--line); border-top: 5px solid var(--alert); border-radius: 6px; padding: .8rem 1rem; display: grid; gap: .35rem; align-content: start; }
+    .proc h3 { margin: 0; font-size: 1.1rem; }
+    .proc-medical { border-top-color: var(--ok); }
+    .proc-evacuation { border-top-color: var(--signal); }
+    .proc-other { border-top-color: var(--muted); }
+    .calls { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+    .list > li { padding: .7rem 1rem; display: grid; gap: .2rem; }
+    .list > li + li { border-top: 1px solid var(--line); }
+    .line { display: flex; flex-wrap: wrap; gap: .3rem .9rem; align-items: baseline; }
+    .docs { list-style: none; margin: .35rem 0 0; padding: 0; display: grid; gap: .3rem; font-size: .95rem; }
+    .docs li { display: flex; flex-wrap: wrap; gap: .3rem .7rem; align-items: center; }
+    .is-archived { opacity: .6; }
+    .order { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--signal); border-radius: 6px; padding: .8rem 1rem; display: grid; gap: .4rem; }
+    .order h3 { margin: 0; font-size: 1.15rem; }
+    .older summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: .3rem 0; }
+    .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+    table.data { width: 100%; border-collapse: collapse; }
+    table.data th, table.data td { text-align: left; padding: .55rem .7rem; border-bottom: 1px solid var(--line); vertical-align: top; font-size: .95rem; }
+    table.data th { font-size: .85rem; color: var(--muted); font-weight: 600; background: var(--surface-2); }
+    table.data .r { text-align: right; }
+    .num { font-family: var(--num); font-weight: 600; font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .totals { margin: 0; }
+
+    /* Fenêtres */
+    .overlay { position: fixed; inset: 0; z-index: 20; background: rgba(4, 14, 18, .55); display: grid; align-items: end; justify-items: center; }
+    .sheet {
+      width: min(100%, 620px); max-height: 92vh; overflow: auto; background: var(--surface);
+      border-radius: 14px 14px 0 0; padding: 1rem 1.1rem calc(1.2rem + env(safe-area-inset-bottom, 0px));
+      animation: sheet-in .18s ease-out;
+    }
+    .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .8rem; }
+    .x { background: none; border: 0; width: 44px; height: 44px; font-size: 1.2rem; color: var(--muted); flex: none; }
+    @keyframes sheet-in { from { transform: translateY(24px); opacity: .6; } }
+    @media (min-width: 700px) { .overlay { align-items: center; } .sheet { border-radius: 14px; } }
+    @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+
+    /* Page de mise à jour */
+    .h-page { font-family: var(--num); font-weight: 700; font-size: 2.1rem; line-height: 1.1; margin: 0; }
+    .tabs { display: flex; gap: .2rem; flex: 1; overflow-x: auto; }
+    .tabs button { background: none; border: 0; min-height: 44px; padding: 0 .7rem; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; white-space: nowrap; }
+    .tabs button[aria-current="page"] { color: var(--ink); border-bottom-color: var(--signal); }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
+    .row-between.wrap { flex-wrap: wrap; }
+    .stack-s { display: grid; gap: .4rem; }
+    .check { display: flex; align-items: center; gap: .6rem; font-weight: 500; min-height: 40px; }
+    .check input { width: 22px; height: 22px; min-height: 0; flex: none; accent-color: var(--signal); }
+    fieldset { border: 0; padding: 0; margin: 0; }
+    legend { font-weight: 600; font-size: .95rem; padding: 0; margin-bottom: .3rem; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem 1rem; }
+    .fld { grid-column: 1 / -1; min-width: 0; }
+    .fld.half { grid-column: auto; }
+    .fld[hidden] { display: none; }
+    @media (max-width: 520px) { .form-grid { grid-template-columns: 1fr; } }
+    .file-field { display: grid; gap: .35rem; padding: .7rem .8rem; border: 1.5px dashed var(--line); border-radius: 6px; }
+    .file-field input[type=file] { min-height: 0; padding: .4rem; background: none; border: 0; }
+    .flabel { font-weight: 600; font-size: .95rem; }
+    .btn.danger { color: var(--alert); border-color: color-mix(in srgb, var(--alert) 45%, var(--line)); }
+    .row-btn { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; width: 100%; text-align: left; background: none; border: 0; padding: .1rem 0; min-height: 40px; }
+    .row-btn:hover .row-main { text-decoration: underline; text-underline-offset: 3px; }
+    .row-main { font-weight: 600; }
+    .push { margin-left: auto; display: inline-flex; gap: .8rem; align-items: center; }
+    .mini { min-height: 36px; padding: .2rem .5rem; width: auto; font-size: .9rem; }
+    .nowrap { white-space: nowrap; }
+    .order.old { border-left-color: var(--line); }
+    .sheet.wide { width: min(100%, 760px); }
+    .answers { display: grid; gap: .6rem; margin: 0; }
+    .answers dt { color: var(--muted); font-size: .88rem; font-weight: 600; }
+    .answers dd { margin: 0; }
+  </style>
+</head>
+<body>
+  <div id="app"><div class="center"><p class="muted">Loading…</p></div></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script>
+(() => {
+'use strict';
+
+/* ---------- Connexion au projet Supabase Amcari (clé publique uniquement) ---------- */
+const SUPABASE_URL = 'https://rwjsazrpzalggudwtjgx.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_XJSMaBAUgDvkA1HH5Z98PA_OZ-NNEz1';
+
+const app = document.getElementById('app');
+const NEEDS_PASSWORD = /type=(invite|recovery)/.test(location.hash);
+if (!window.supabase) {
+  app.innerHTML = '<div class="center"><p class="error">The page could not load its tools. Check the internet connection and reload.</p></div>';
+  return;
+}
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const BUCKET = 'documents';
+
+/* ---------- Outils ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const toDate = (d) => new Date(String(d).length === 10 ? `${d}T00:00:00` : d);
+const fmtDate = (d) => (d ? toDate(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+const fmtShort = (d) => (d ? toDate(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '');
+const isoToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const daysUntil = (d) => { const t = new Date(); t.setHours(0, 0, 0, 0); return Math.round((toDate(d) - t) / 864e5); };
+const money = (n, cur) => `${new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n) || 0)} ${cur}`;
+const tel = (p) => String(p || '').replace(/[^\d+]/g, '');
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+function showErr(el, msg) { el.textContent = msg || ''; el.hidden = !msg; }
+function friendly(e) {
+  const m = (e && e.message) || String(e);
+  if (e && e.code === '23503') return 'This item is still linked to other records (staff, invoices…). Remove those links first, or archive it instead.';
+  if (e && e.code === '23514') return `These values are not allowed together (${m}).`;
+  if ((e && e.code === '42501') || /row-level security/i.test(m)) return 'Your account is not allowed to make this change.';
+  return m;
+}
+
+const DOC = { passport: 'Passport', id_card: 'ID card', driving_licence: 'Driving licence', work_permit: 'Work permit', contract: 'Contract', certification: 'Certification', other: 'Other document' };
+const PROC = { intrusion: 'Intrusion alarm', fire: 'Fire alarm', evacuation: 'Evacuation', medical: 'Medical', other: 'Other' };
+const CAT = { police: 'Police', fire: 'Fire service', hospital: 'Hospital', supplier: 'Supplier', household: 'Household staff', family_office: 'Family office', other: 'Other' };
+const RISK = { low: ['Low risk', 'good'], medium: ['Medium risk', 'warn'], high: ['High risk', 'bad'], critical: ['Critical risk', 'bad'] };
+const INV = { received: ['Received', 'warn'], approved: ['Approved', ''], paid: ['Paid', 'good'] };
+const ACT = { open: 'Open', in_progress: 'In progress', done: 'Done' };
+const CURRENCIES = ['CHF', 'EUR', 'GBP', 'AED', 'RON', 'USD'];
+const opts = (m) => Object.entries(m).map(([k, v]) => [k, Array.isArray(v) ? v[0] : v]);
+
+function expiryTag(d) {
+  if (!d) return '';
+  const n = daysUntil(d);
+  if (n < 0) return `<span class="tag bad">Expired on ${esc(fmtDate(d))}</span>`;
+  if (n <= 30) return `<span class="tag bad">Expires in ${n} day${n === 1 ? '' : 's'}</span>`;
+  if (n <= 60) return `<span class="tag warn">Expires in ${n} days</span>`;
+  return `<span class="tag">Valid until ${esc(fmtDate(d))}</span>`;
+}
+
+/* ---------- État ---------- */
+const S = { me: null, families: [], locations: [], suppliers: [], showArchived: false, refresh: () => {} };
+const famName = (id) => (S.families.find((f) => f.id === id) || {}).name || '';
+const locById = (id) => S.locations.find((l) => l.id === id);
+const locLabel = (id) => { const l = locById(id); return l ? (l.city && l.city !== l.name ? `${l.name} (${l.city})` : l.name) : ''; };
+const supName = (id) => (S.suppliers.find((s) => s.id === id) || {}).company || '';
+const isAdmin = () => S.me && S.me.role === 'admin';
+function guessCurrency(l) {
+  const t = `${(l && l.city) || ''} ${(l && l.country) || ''} ${(l && l.name) || ''}`.toLowerCase();
+  if (/gibraltar|london|united kingdom/.test(t)) return 'GBP';
+  if (/dubai|emirates|abu dhabi/.test(t)) return 'AED';
+  if (/bucharest|romania/.test(t)) return 'RON';
+  if (/bahamas|nassau|usa|new york|miami/.test(t)) return 'USD';
+  if (/geneva|zurich|switzerland/.test(t)) return 'CHF';
+  return 'EUR';
+}
+
+/* ---------- Fichiers ---------- */
+async function uploadFile(file, fam, folder) {
+  if (!fam) throw new Error('Choose the family office before adding a file.');
+  if (file.size > 20 * 1024 * 1024) throw new Error('This file is larger than 20 MB.');
+  const safe = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '-').slice(-80);
+  const path = `${fam}/${folder}/${uuid()}-${safe}`;
+  const { error } = await db.storage.from(BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream' });
+  if (error) throw new Error(`The file could not be uploaded: ${error.message}`);
+  return path;
+}
+async function removeFiles(paths) {
+  const list = paths.filter(Boolean);
+  if (list.length) await db.storage.from(BUCKET).remove(list);
+}
+async function openFile(path) {
+  const w = window.open('', '_blank');
+  const { data, error } = await db.storage.from(BUCKET).createSignedUrl(path, 60);
+  if (error || !data) { if (w) w.close(); alert(`This file could not be opened (${error ? error.message : 'unknown error'}).`); return; }
+  db.rpc('log_access', { p_action: 'download', p_entity_type: 'file', p_entity_id: null, p_file_path: path }).then(() => {}, () => {});
+  if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
+}
+function bindFiles(root) { $$('[data-file]', root).forEach((b) => { b.onclick = (e) => { e.preventDefault(); openFile(b.dataset.file); }; }); }
+const fileBtn = (path, label = 'Open file') => (path ? `<button type="button" class="link" data-file="${esc(path)}">${label}</button>` : '');
+
+/* ---------- Description de chaque type de fiche ---------- */
+const PRE_TRIP = [
+  ['area', 'Area and neighbourhood'], ['access', 'Access and approach'], ['perimeter', 'Perimeter, doors and windows'],
+  ['alarm_cctv', 'Alarm and CCTV'], ['fire', 'Fire safety'], ['hospital_police', 'Nearest hospital and police'],
+  ['evacuation', 'Evacuation routes'], ['threats', 'Local threats'],
+];
+
+const ENT = {
+  location: {
+    name: 'location', table: 'locations', folder: 'locations', canDelete: false,
+    fields: [
+      { k: 'family_office_id', label: 'Family office', type: 'family', req: true, half: true },
+      { k: 'kind', label: 'Type', type: 'select', options: [['property', 'Property'], ['trip', 'Trip or rental']], half: true },
+      { k: 'name', label: 'Name', req: true, ph: 'Example: Villa Sardinia, July' },
+      { k: 'city', label: 'City', half: true }, { k: 'country', label: 'Country', half: true },
+      { k: 'address', label: 'Address' },
+      { k: 'start_date', label: 'Arrival', type: 'date', half: true, req: true, show: (v) => v.kind === 'trip' },
+      { k: 'end_date', label: 'Departure', type: 'date', half: true, req: true, show: (v) => v.kind === 'trip' },
+      { k: 'onedrive_link', label: 'OneDrive link', type: 'url' },
+      { k: 'notes', label: 'Notes', type: 'textarea', rows: 3 },
+      { k: 'archived', label: 'Archived (hidden from the consultation page)', type: 'bool' },
+    ],
+    validate: (v) => (v.kind === 'trip' && v.end_date < v.start_date ? 'The departure must be on or after the arrival.' : ''),
+  },
+  supplier: {
+    name: 'supplier', table: 'suppliers', folder: 'suppliers', defaults: () => ({ active: true }),
+    fields: [
+      { k: 'family_office_id', label: 'Family office', type: 'family', req: true },
+      { k: 'company', label: 'Company', req: true, half: true }, { k: 'service', label: 'Service', half: true, ph: 'Guarding, CCTV, cleaning…' },
+      { k: 'contact_name', label: 'Contact person', half: true }, { k: 'phone', label: 'Phone', type: 'tel', half: true },
+      { k: 'email', label: 'Email', type: 'email' },
+      { k: 'contract_path', label: 'Contract', type: 'file' },
+      { k: 'active', label: 'Active supplier', type: 'bool' },
+      { k: 'onedrive_link', label: 'OneDrive link', type: 'url' },
+      { k: 'notes', label: 'Notes', type: 'textarea', rows: 3 },
+    ],
+  },
+  staff: {
+    name: 'person', table: 'staff', folder: 'staff', defaults: () => ({ active: true }),
+    fields: [
+      { k: 'family_office_id', label: 'Family office', type: 'family', req: true },
+      { k: 'full_name', label: 'Full name', req: true },
+      { k: 'role_title', label: 'Role', half: true, ph: 'Security agent, house manager…' },
+      { k: 'supplier_id', label: 'Employer / supplier', type: 'supplier', half: true },
+      { k: 'phone', label: 'Phone', type: 'tel', half: true }, { k: 'email', label: 'Email', type: 'email', half: true },
+      { k: 'languages', label: 'Languages (separated by commas)', type: 'tags', ph: 'English, French, Arabic' },
+      { k: 'active', label: 'Active (untick to archive)', type: 'bool' },
+      { k: 'onedrive_link', label: 'OneDrive link', type: 'url' },
+      { k: 'notes', label: 'Notes', type: 'textarea', rows: 3 },
+    ],
+    extraHtml: (fam, init) => {
+      const locs = S.locations.filter((l) => l.family_office_id === fam && !l.archived);
+      const sel = new Set(init._locs || []);
+      return `<fieldset class="stack-s"><legend>Works at</legend>${locs.length ? locs.map((l) => `<label class="check">
+        <input type="checkbox" data-sl="${l.id}" ${sel.has(l.id) ? 'checked' : ''}>${esc(locLabel(l.id))}${l.kind === 'trip' ? ` <span class="muted small">(trip ${esc(fmtShort(l.start_date))})</span>` : ''}</label>`).join('')
+        : '<p class="empty">No location for this family office yet.</p>'}</fieldset>`;
+    },
+    afterSave: async (saved, el) => {
+      const ids = $$('[data-sl]', el).filter((c) => c.checked).map((c) => c.dataset.sl);
+      const del = await db.from('staff_locations').delete().eq('staff_id', saved.id);
+      if (del.error) throw del.error;
+      if (ids.length) {
+        const { error } = await db.from('staff_locations').insert(ids.map((id) => ({ staff_id: saved.id, location_id: id })));
+        if (error) throw error;
+      }
+    },
+    beforeDelete: async (row) => {
+      const { data } = await db.from('staff_documents').select('file_path').eq('staff_id', row.id);
+      await removeFiles((data || []).map((d) => d.file_path));
+    },
+  },
+  staff_document: {
+    name: 'document', table: 'staff_documents', folder: 'staff',
+    fields: [
+      { k: 'doc_type', label: 'Type', type: 'select', options: opts(DOC), half: true },
+      { k: 'expiry_date', label: 'Expiry date', type: 'date', half: true },
+      { k: 'title', label: 'Details (optional)', ph: 'Number, country, level…' },
+      { k: 'file_path', label: 'File (PDF or photo)', type: 'file' },
+      { k: 'onedrive_link', label: 'OneDrive link', type: 'url' },
+    ],
+  },
+  contact: {
+    name: 'contact', table: 'contacts',
+    fields: [
+      { k: 'category', label: 'Category', type: 'select', options: opts(CAT), half: true },
+      { k: 'name', label: 'Name', req: true, half: true },
+      { k: 'organisation', label: 'Organisation', half: true }, { k: 'phone', label: 'Phone', type: 'tel', half: true },
+      { k: 'email', label: 'Email', type: 'email' },
+      { k: 'is_emergency', label: 'Show as an emergency number (big call button)', type: 'bool' },
+      { k: '_all', label: 'Valid for all locations of this family office', type: 'bool', virtual: true },
+      { k: 'notes', label: 'Notes', type: 'textarea', rows: 2 },
+    ],
+    init: (v, row) => { v._all = row ? !row.location_id : false; },
+    beforeSave: (p, v, ctx) => { p.location_id = v._all ? null : ctx.location_id; p.family_office_id = ctx.family_office_id; },
+  },
+  procedure: {
+    name: 'procedure', table: 'emergency_procedures',
+    fields: [
+      { k: 'kind', label: 'Type', type: 'select', options: opts(PROC), half: true },
+      { k: 'sort_order', label: 'Position on the page', type: 'number', half: true },
+      { k: 'title', label: 'Title', req: true, ph: 'Example: Intrusion alarm at night' },
+      { k: 'steps', label: 'Steps (one per line)', type: 'textarea', rows: 9, req: true },
+    ],
+  },
+  post_order: {
+    name: 'post order', table: 'post_orders', folder: 'post-orders',
+    fields: [
+      { k: 'title', label: 'Title', req: true },
+      { k: 'content', label: 'Text', type: 'textarea', rows: 12 },
+      { k: 'file_path', label: 'PDF', type: 'file' },
+    ],
+  },
+  invoice: {
+    name: 'invoice', table: 'invoices', folder: 'invoices',
+    fields: [
+      { k: 'supplier_id', label: 'Supplier', type: 'supplier', half: true },
+      { k: 'invoice_number', label: 'Invoice number', half: true },
+      { k: 'amount', label: 'Amount', type: 'number', req: true, half: true },
+      { k: 'currency', label: 'Currency', type: 'select', options: CURRENCIES.map((c) => [c, c]), half: true },
+      { k: 'invoice_date', label: 'Invoice date', type: 'date', req: true, half: true },
+      { k: 'due_date', label: 'Due date', type: 'date', half: true },
+      { k: 'status', label: 'Status', type: 'select', options: opts(INV) },
+      { k: 'file_path', label: 'Invoice (PDF)', type: 'file' },
+      { k: 'onedrive_link', label: 'OneDrive link', type: 'url' },
+      { k: 'notes', label: 'Notes', type: 'textarea', rows: 2 },
+    ],
+  },
+  assessment: {
+    name: 'assessment', table: 'assessments',
+    fields: [
+      { k: 'kind', label: 'Type', type: 'select', options: [['property_audit', 'Property audit'], ['pre_trip', 'Pre-trip risk assessment']], half: true },
+      { k: 'assessed_on', label: 'Date', type: 'date', req: true, half: true },
+      { k: 'title', label: 'Title', req: true },
+      { k: 'overall_risk', label: 'Overall risk', type: 'select', empty: 'Not rated yet', options: opts(RISK), half: true },
+      { k: 'status', label: 'Status', type: 'select', options: [['draft', 'Draft'], ['completed', 'Completed']], half: true },
+      ...PRE_TRIP.map(([k, label]) => ({ k, label, type: 'textarea', rows: 2, json: 'answers' })),
+      { k: 'summary', label: 'Summary and conclusion', type: 'textarea', rows: 4 },
+    ],
+  },
+  finding: {
+    name: 'finding', table: 'assessment_findings',
+    fields: [
+      { k: 'category', label: 'Area', half: true, ph: 'Perimeter, alarm…' },
+      { k: 'risk', label: 'Risk', type: 'select', empty: 'Not rated', options: opts(RISK), half: true },
+      { k: 'finding', label: 'What was found', type: 'textarea', rows: 3, req: true },
+      { k: 'recommendation', label: 'Recommendation', type: 'textarea', rows: 3 },
+    ],
+  },
+  action: {
+    name: 'action', table: 'assessment_actions',
+    fields: [
+      { k: 'description', label: 'Action to take', req: true },
+      { k: 'owner', label: 'Owner', half: true }, { k: 'deadline', label: 'Deadline', type: 'date', half: true },
+      { k: 'status', label: 'Status', type: 'select', options: opts(ACT) },
+    ],
+  },
+};
+
+/* ---------- Fenêtre ---------- */
+function openModal(title, html, wide) {
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `<div class="sheet${wide ? ' wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="sheet-head"><h2 class="h-card">${esc(title)}</h2>
+    <button type="button" class="x" data-close aria-label="Close">✕</button></div><div class="sheet-body">${html}</div></div>`;
+  const onKey = (e) => { if (e.key === 'Escape' && document.body.lastElementChild === ov) close(); };
+  function close() { ov.remove(); document.removeEventListener('keydown', onKey); }
+  ov.addEventListener('mousedown', (e) => { if (e.target === ov) close(); });
+  $$('[data-close]', ov).forEach((b) => { b.onclick = close; });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(ov);
+  const first = $('input:not([type=checkbox]):not([type=file]), select, textarea', ov);
+  if (first) first.focus(); else $('.x', ov).focus();
+  return { el: $('.sheet', ov), body: $('.sheet-body', ov), close, setTitle: (t) => { $('h2', ov).textContent = t; } };
+}
+
+/* ---------- Formulaire générique (ajout, modification, suppression) ---------- */
+function fieldHtml(f, val, fam) {
+  const id = `f_${f.k}`;
+  const label = `<span>${esc(f.label)}${f.req ? ' *' : ''}</span>`;
+  const ph = f.ph ? ` placeholder="${esc(f.ph)}"` : '';
+  const v = val ?? '';
+  switch (f.type) {
+    case 'textarea':
+      return `<label>${label}<textarea id="${id}" rows="${f.rows || 4}"${ph}>${esc(v)}</textarea></label>`;
+    case 'select':
+      return `<label>${label}<select id="${id}">${f.empty ? `<option value="">${esc(f.empty)}</option>` : ''}${f.options.map(([k, t]) =>
+        `<option value="${esc(k)}" ${String(v) === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+    case 'family':
+      return `<label>${label}<select id="${id}">${S.families.map((x) =>
+        `<option value="${x.id}" ${v === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`;
+    case 'supplier': {
+      const list = S.suppliers.filter((s) => s.family_office_id === fam && (s.active || s.id === v));
+      return `<label>${label}<select id="${id}"><option value="">None</option>${list.map((s) =>
+        `<option value="${s.id}" ${v === s.id ? 'selected' : ''}>${esc(s.company)}${s.active ? '' : ' (archived)'}</option>`).join('')}</select></label>`;
+    }
+    case 'bool':
+      return `<label class="check"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}>${esc(f.label)}</label>`;
+    case 'tags':
+      return `<label>${label}<input id="${id}" value="${esc((v || []).join(', '))}"${ph}></label>`;
+    case 'number':
+      return `<label>${label}<input id="${id}" type="number" step="any" inputmode="decimal" value="${esc(v)}"${ph}></label>`;
+    case 'file':
+      return `<div class="file-field"><span class="flabel">${label}</span>
+        ${v ? `<div class="line small">${fileBtn(v, 'Open the current file')}
+          <label class="check small"><input type="checkbox" id="${id}_rm">Remove it</label></div>` : ''}
+        <input type="file" id="${id}" accept="application/pdf,image/*">
+        <small class="muted">${v ? 'Choose a new file only to replace the current one.' : 'PDF or photo, 20 MB maximum.'}</small></div>`;
+    default:
+      return `<label>${label}<input id="${id}" type="${f.type || 'text'}" value="${esc(v)}"${ph}></label>`;
+  }
+}
+
+function editForm(key, row, ctx = {}, after = () => {}) {
+  const E = ENT[key];
+  const init = { ...(E.defaults ? E.defaults(ctx) : {}), ...(ctx.prefill || {}), ...(row || {}) };
+  if (ctx.family_office_id && !init.family_office_id) init.family_office_id = ctx.family_office_id;
+  if (!init.family_office_id && S.families[0]) init.family_office_id = S.families[0].id;
+  E.fields.filter((f) => f.json).forEach((f) => { init[f.k] = ((row && row[f.json]) || {})[f.k] ?? init[f.k]; });
+  if (E.init) E.init(init, row, ctx);
+  const isNew = !row;
+
+  const { el, close } = openModal(`${isNew ? 'Add' : 'Edit'} ${E.name}`, `<form class="form-grid" novalidate>
+      ${E.fields.map((f) => `<div class="fld${f.half ? ' half' : ''}" data-k="${f.k}">${fieldHtml(f, init[f.k], init.family_office_id)}</div>`).join('')}
+      ${E.extraHtml ? `<div class="fld" id="extra">${E.extraHtml(init.family_office_id, init)}</div>` : ''}
+      <p class="error fld" id="ferr" role="alert" hidden></p>
+      <div class="fld row-between">
+        ${!isNew && E.canDelete !== false ? '<button type="button" class="btn danger" id="del">Delete</button>' : '<span></span>'}
+        <div class="row-end"><button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary" id="save">Save</button></div>
+      </div></form>`, true);
+  $$('[data-close]', el).forEach((b) => { b.onclick = close; });
+  const err = $('#ferr', el);
+  const famSel = $('#f_family_office_id', el);
+  const famOf = () => (famSel ? famSel.value : null) || ctx.family_office_id || init.family_office_id;
+
+  function read() {
+    const v = {};
+    for (const f of E.fields) {
+      const i = $(`#f_${f.k}`, el);
+      if (!i) continue;
+      if (f.type === 'bool') v[f.k] = i.checked;
+      else if (f.type === 'file') v[f.k] = { file: i.files[0] || null, remove: !!($(`#f_${f.k}_rm`, el) || {}).checked };
+      else if (f.type === 'tags') v[f.k] = i.value.split(',').map((s) => s.trim()).filter(Boolean);
+      else if (f.type === 'number') v[f.k] = i.value === '' ? null : Number(i.value);
+      else v[f.k] = i.value.trim() === '' ? null : i.value.trim();
+    }
+    return v;
+  }
+  function sync() {
+    const v = read();
+    E.fields.forEach((f) => { if (f.show) $(`[data-k="${f.k}"]`, el).hidden = !f.show(v); });
+  }
+  $('form', el).addEventListener('change', sync);
+  sync();
+  if (famSel) {
+    famSel.addEventListener('change', () => {
+      const fam = famSel.value;
+      E.fields.filter((f) => f.type === 'supplier').forEach((f) => { $(`[data-k="${f.k}"]`, el).innerHTML = fieldHtml(f, null, fam); });
+      if (E.extraHtml) $('#extra', el).innerHTML = E.extraHtml(fam, {});
+    });
+  }
+  bindFiles(el);
+
+  $('form', el).onsubmit = async (e) => {
+    e.preventDefault();
+    showErr(err, '');
+    const v = read();
+    for (const f of E.fields) {
+      if (!f.req || (f.show && !f.show(v))) continue;
+      if (v[f.k] === null || v[f.k] === '' || Number.isNaN(v[f.k])) return showErr(err, `“${f.label}” is required.`);
+    }
+    const msg = E.validate && E.validate(v);
+    if (msg) return showErr(err, msg);
+    const btn = $('#save', el);
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+    try {
+      const payload = {};
+      const toDelete = [];
+      for (const f of E.fields) {
+        if (f.virtual) continue;
+        if (f.json) { payload[f.json] = { ...((row && row[f.json]) || {}), ...(payload[f.json] || {}), [f.k]: (f.show && !f.show(v)) ? null : v[f.k] }; continue; }
+        if (f.show && !f.show(v)) { payload[f.k] = null; continue; }
+        if (f.type === 'file') {
+          const cur = row ? row[f.k] : null;
+          if (v[f.k].file) { payload[f.k] = await uploadFile(v[f.k].file, famOf(), E.folder || 'files'); if (cur) toDelete.push(cur); } else if (v[f.k].remove && cur) { payload[f.k] = null; toDelete.push(cur); }
+        } else payload[f.k] = v[f.k];
+      }
+      if (E.beforeSave) E.beforeSave(payload, v, ctx, row);
+      let res;
+      if (row) res = await db.from(E.table).update(payload).eq('id', row.id).select().single();
+      else res = await db.from(E.table).insert({ ...(ctx.insert || {}), ...payload }).select().single();
+      if (res.error) throw res.error;
+      if (E.afterSave) await E.afterSave(res.data, el);
+      await removeFiles(toDelete);
+      close();
+      await after(res.data);
+    } catch (x) {
+      btn.disabled = false;
+      btn.textContent = 'Save';
+      showErr(err, friendly(x));
+    }
+  };
+
+  const del = $('#del', el);
+  if (del) {
+    del.onclick = async () => {
+      if (!confirm(`Delete this ${E.name}? This cannot be undone.`)) return;
+      del.disabled = true;
+      try {
+        if (E.beforeDelete) await E.beforeDelete(row);
+        const { error } = await db.from(E.table).delete().eq('id', row.id);
+        if (error) throw error;
+        await removeFiles(E.fields.filter((f) => f.type === 'file').map((f) => row[f.k]));
+        close();
+        await after(null);
+      } catch (x) {
+        del.disabled = false;
+        showErr(err, friendly(x));
+      }
+    };
+  }
+}
+
+/* ---------- Connexion ---------- */
+function authScreen(inner) {
+  app.innerHTML = `<main class="center"><div class="auth"><p class="brand-big">Amcari</p>${inner}</div></main>`;
+}
+function viewLogin(msg) {
+  authScreen(`<p class="muted">Editing portal. For Rodolphe, Guillaume and Omer.</p>
+    <form id="f" class="stack" novalidate>
+      <label>Email<input type="email" id="email" autocomplete="username" required></label>
+      <label>Password<input type="password" id="pw" autocomplete="current-password" required></label>
+      <p class="error" id="err" role="alert" ${msg ? '' : 'hidden'}>${esc(msg || '')}</p>
+      <button class="btn primary big" type="submit">Sign in</button>
+      <button class="link" type="button" id="forgot">Forgot your password?</button>
+    </form>`);
+  const err = $('#err');
+  $('#f').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('#f button[type=submit]');
+    btn.disabled = true;
+    const { error } = await db.auth.signInWithPassword({ email: $('#email').value.trim(), password: $('#pw').value });
+    btn.disabled = false;
+    if (error) return showErr(err, 'Incorrect email or password.');
+    afterLogin();
+  };
+  $('#forgot').onclick = async () => {
+    const email = $('#email').value.trim();
+    if (!email) return showErr(err, 'Type your email above first, then tap “Forgot your password?” again.');
+    const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    showErr(err, error ? error.message : 'If this email has an account, a link to choose a new password is on its way.');
+  };
+}
+function viewSetPassword() {
+  authScreen(`<form id="f" class="stack" novalidate>
+      <h1 class="h-card">Choose your password</h1>
+      <p class="muted small">At least 10 characters.</p>
+      <label>New password<input type="password" id="pw" autocomplete="new-password"></label>
+      <label>Type it again<input type="password" id="pw2" autocomplete="new-password"></label>
+      <p class="error" id="err" role="alert" hidden></p>
+      <button class="btn primary big" type="submit">Save password</button>
+    </form>`);
+  $('#f').onsubmit = async (e) => {
+    e.preventDefault();
+    const pw = $('#pw').value;
+    if (pw.length < 10) return showErr($('#err'), 'The password needs at least 10 characters.');
+    if (pw !== $('#pw2').value) return showErr($('#err'), 'The two passwords are different.');
+    const { error } = await db.auth.updateUser({ password: pw });
+    if (error) return showErr($('#err'), error.message);
+    history.replaceState(null, '', location.pathname);
+    afterLogin();
+  };
+}
+function viewNoAccess(text) {
+  authScreen(`<p>${esc(text)}</p><button class="btn" id="out">Sign out</button>`);
+  $('#out').onclick = signOut;
+}
+async function signOut() {
+  S.me = null;
+  await db.auth.signOut();
+  viewLogin();
+}
+async function afterLogin() {
+  try {
+    const { data: { user } } = await db.auth.getUser();
+    const { data: me } = await db.from('portal_users').select('*').eq('id', user.id).maybeSingle();
+    if (!me || !me.active) return viewNoAccess('Your account has no access yet. Ask the administrator to give you a role.');
+    if (!['admin', 'editor'].includes(me.role)) return viewNoAccess('This page is for editors only. Use the consultation page to read the information.');
+    S.me = me;
+    await loadBase();
+    viewHome();
+  } catch (x) {
+    authScreen(`<p class="error">${esc(friendly(x))}</p><button class="btn" id="retry">Try again</button> <button class="link" id="out">Sign out</button>`);
+    $('#retry').onclick = afterLogin;
+    $('#out').onclick = signOut;
+  }
+}
+async function loadBase() {
+  const res = await Promise.all([
+    db.from('family_offices').select('*').order('name'),
+    db.from('locations').select('*').order('name'),
+    db.from('suppliers').select('id, company, family_office_id, active').order('company'),
+  ]);
+  const bad = res.find((r) => r.error);
+  if (bad) throw bad.error;
+  [S.families, S.locations, S.suppliers] = res.map((r) => r.data || []);
+}
+
+/* ---------- Structure ---------- */
+function shell(inner, current) {
+  const tabs = [['home', 'Locations'], ['staff', 'Staff'], ['suppliers', 'Suppliers'], ...(isAdmin() ? [['users', 'Users']] : [])];
+  app.innerHTML = `<header class="topbar">
+      <span class="brand">Amcari <span class="muted small" style="font-family:var(--font);font-weight:600;letter-spacing:0">editing</span></span>
+      <nav class="tabs">${tabs.map(([k, t]) => `<button data-nav="${k}" ${current === k ? 'aria-current="page"' : ''}>${t}</button>`).join('')}</nav>
+      <button class="link" id="out">Sign out</button>
+    </header><main class="content" id="main">${inner}</main>`;
+  const nav = { home: viewHome, staff: viewStaff, suppliers: viewSuppliers, users: viewUsers };
+  $$('[data-nav]').forEach((b) => { b.onclick = () => nav[b.dataset.nav](); });
+  $('#out').onclick = signOut;
+}
+const loading = '<p class="muted">Loading…</p>';
+
+/* ---------- Lieux ---------- */
+function viewHome() {
+  S.refresh = viewHome;
+  S.curLoc = null;
+  const today = isoToday();
+  const block = (f) => {
+    const mine = S.locations.filter((l) => l.family_office_id === f.id && (S.showArchived || !l.archived));
+    const props = mine.filter((l) => l.kind === 'property');
+    const trips = mine.filter((l) => l.kind === 'trip').sort((a, b) => (a.start_date < b.start_date ? 1 : -1));
+    const item = (l) => `<li><button class="row-btn" data-loc="${l.id}">
+        <span class="row-main">${esc(l.city || l.name)}${l.name !== (l.city || l.name) ? ` <span class="muted">${esc(l.name)}</span>` : ''}</span>
+        <span class="muted small">${l.kind === 'trip' ? `${esc(fmtShort(l.start_date))} – ${esc(fmtDate(l.end_date))}${l.end_date < today ? ', past' : ''}` : 'Property'}</span>
+        ${l.archived ? '<span class="tag">Archived</span>' : ''}</button></li>`;
+    return `<section class="family"><h2 class="h-fam">${esc(f.name)}</h2>
+      <h3 class="h-sub">Properties</h3>${props.length ? `<ul class="list">${props.map(item).join('')}</ul>` : '<p class="empty">No property.</p>'}
+      <h3 class="h-sub">Trips and rentals</h3>${trips.length ? `<ul class="list">${trips.map(item).join('')}</ul>` : '<p class="empty">No trip.</p>'}
+    </section>`;
+  };
+  shell(`<div class="row-between wrap"><h1 class="h-page">Locations</h1>
+      <div class="row-end"><button class="btn" data-add="property">Add a property</button><button class="btn primary" data-add="trip">Add a trip</button></div></div>
+    <label class="check"><input type="checkbox" id="arch" ${S.showArchived ? 'checked' : ''}>Show archived locations</label>
+    ${S.families.map(block).join('')}`, 'home');
+  $('#arch').onchange = (e) => { S.showArchived = e.target.checked; viewHome(); };
+  $$('[data-loc]').forEach((b) => { b.onclick = () => viewLocation(b.dataset.loc); });
+  $$('[data-add]').forEach((b) => {
+    b.onclick = () => editForm('location', null, { prefill: { kind: b.dataset.add } }, async (saved) => { await loadBase(); viewLocation(saved.id); });
+  });
+}
+
+async function viewLocation(id) {
+  const l = locById(id);
+  if (!l) return viewHome();
+  S.refresh = () => viewLocation(id);
+  const y = S.curLoc === id && $('#sec-emergency') ? window.scrollY : 0;
+  if (S.curLoc !== id || !$('#sec-emergency')) shell(loading, 'home');
+  S.curLoc = id;
+  const fam = l.family_office_id;
+  const [pr, ct, st, po, inv, au] = await Promise.all([
+    db.from('emergency_procedures').select('*').eq('location_id', id).order('sort_order'),
+    db.from('contacts').select('*').or(`location_id.eq.${id},and(location_id.is.null,family_office_id.eq.${fam})`).order('category').order('name'),
+    db.from('staff_locations').select('staff(*, suppliers(company), staff_documents(expiry_date))').eq('location_id', id),
+    db.from('post_orders').select('*').eq('location_id', id).order('version', { ascending: false }),
+    db.from('invoices').select('*').eq('location_id', id).order('invoice_date', { ascending: false }),
+    db.from('assessments').select('*, assessment_actions(status)').eq('location_id', id).order('assessed_on', { ascending: false }),
+  ]);
+  const firstErr = [pr, ct, st, po, inv, au].find((r) => r.error);
+  const D = {
+    procedure: pr.data || [], contact: ct.data || [], post_order: po.data || [], invoice: inv.data || [], assessment: au.data || [],
+  };
+  const staff = (st.data || []).map((r) => r.staff).filter(Boolean)
+    .sort((a, b) => (a.active === b.active ? a.full_name.localeCompare(b.full_name) : a.active ? -1 : 1));
+  const ctx = (key) => ({ family_office_id: fam, location_id: id, insert: { location_id: id, family_office_id: fam } });
+  const addBtn = (key, label) => `<button class="btn" data-new="${key}">${label}</button>`;
+  const editBtn = (key, i, label = 'Edit') => `<button class="link" data-edit="${key}" data-i="${i}">${label}</button>`;
+  const secHead = (title, btn) => `<div class="row-between wrap"><h2 class="h-sec">${title}</h2>${btn}</div>`;
+
+  const procs = D.procedure.length ? `<div class="procs">${D.procedure.map((p, i) => `<article class="proc proc-${esc(p.kind)}">
+      <div class="row-between"><span class="muted small">${esc(PROC[p.kind] || p.kind)}</span>${editBtn('procedure', i)}</div>
+      <h3>${esc(p.title)}</h3><p class="pre">${esc(p.steps)}</p></article>`).join('')}</div>`
+    : '<p class="empty">No emergency procedure yet.</p>';
+
+  const contacts = D.contact.length ? `<ul class="list">${D.contact.map((c, i) => `<li><div class="line">
+      <strong>${esc(c.name)}</strong><span class="muted">${esc([c.organisation, CAT[c.category]].filter(Boolean).join(', '))}</span>
+      ${c.is_emergency ? '<span class="tag bad">Emergency</span>' : ''}${c.location_id ? '' : '<span class="tag">All locations</span>'}
+      <span class="push">${editBtn('contact', i)}</span></div>
+      <div class="line small">${c.phone ? `<a href="tel:${esc(tel(c.phone))}">${esc(c.phone)}</a>` : ''}${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</div></li>`).join('')}</ul>`
+    : '<p class="empty">No contact yet.</p>';
+
+  const staffHtml = staff.length ? `<ul class="list">${staff.map((s) => {
+    const warn = (s.staff_documents || []).filter((d) => d.expiry_date && daysUntil(d.expiry_date) <= 60).length;
+    return `<li><button class="row-btn" data-staff="${s.id}"><span class="row-main">${esc(s.full_name)}</span>
+      <span class="muted small">${esc([s.role_title, s.suppliers && s.suppliers.company].filter(Boolean).join(', '))}</span>
+      ${s.active ? '' : '<span class="tag">Archived</span>'}${warn ? `<span class="tag bad">${warn} document${warn > 1 ? 's' : ''} to renew</span>` : ''}</button></li>`;
+  }).join('')}</ul>` : '<p class="empty">Nobody assigned yet.</p>';
+
+  const orders = D.post_order.length ? D.post_order.map((o, i) => `<article class="order${i ? ' old' : ''}">
+      <div class="row-between"><span class="muted small">${i ? 'Old version' : 'Current version'} ${o.version}, ${esc(fmtDate(o.created_at))}</span>${editBtn('post_order', i)}</div>
+      <h3>${esc(o.title)}</h3>${o.content && !i ? `<p class="pre">${esc(o.content)}</p>` : ''}${fileBtn(o.file_path, 'Open the PDF')}</article>`).join('')
+    : '<p class="empty">No post orders yet.</p>';
+
+  const unpaid = D.invoice.filter((x) => x.status !== 'paid');
+  const sum = (list) => { const t = {}; list.forEach((x) => { t[x.currency] = (t[x.currency] || 0) + Number(x.amount || 0); }); return Object.entries(t).map(([c, n]) => money(n, c)).join(', '); };
+  const invoices = D.invoice.length ? `<p class="totals">Total <b class="num">${esc(sum(D.invoice))}</b>${unpaid.length ? `, not paid yet <b class="num" style="color:var(--alert)">${esc(sum(unpaid))}</b>` : ''}</p>
+    <div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Supplier</th><th class="r">Amount</th><th>Status</th><th></th></tr></thead>
+    <tbody>${D.invoice.map((x, i) => `<tr><td class="num">${esc(fmtDate(x.invoice_date))}</td>
+      <td>${esc(supName(x.supplier_id) || '–')}${x.invoice_number ? `<br><span class="muted small">${esc(x.invoice_number)}</span>` : ''}</td>
+      <td class="num r">${esc(money(x.amount, x.currency))}</td>
+      <td><select class="mini" data-status="${x.id}" aria-label="Status">${opts(INV).map(([k, t]) => `<option value="${k}" ${x.status === k ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+      <td class="nowrap">${fileBtn(x.file_path, 'PDF')} ${editBtn('invoice', i)}</td></tr>`).join('')}</tbody></table></div>`
+    : '<p class="empty">No invoice yet.</p>';
+
+  const audits = D.assessment.length ? `<ul class="list">${D.assessment.map((a) => {
+    const open = (a.assessment_actions || []).filter((x) => x.status !== 'done').length;
+    const risk = RISK[a.overall_risk];
+    return `<li><button class="row-btn" data-audit="${a.id}"><span class="row-main">${esc(a.title)}</span>
+      <span class="muted small">${a.kind === 'pre_trip' ? 'Pre-trip' : 'Audit'}, ${esc(fmtDate(a.assessed_on))}</span>
+      ${risk ? `<span class="tag ${risk[1]}">${risk[0]}</span>` : ''}<span class="tag ${a.status === 'completed' ? 'good' : 'warn'}">${a.status === 'completed' ? 'Completed' : 'Draft'}</span>
+      ${open ? `<span class="tag bad">${open} open action${open > 1 ? 's' : ''}</span>` : ''}</button></li>`;
+  }).join('')}</ul>` : `<p class="empty"${l.kind === 'trip' ? ' style="color:var(--alert)"' : ''}>${l.kind === 'trip' ? 'No risk assessment yet. It must be done before the family arrives.' : 'No audit yet.'}</p>`;
+
+  shell(`<button class="link back" id="back">All locations</button>
+    ${firstErr ? `<p class="banner" role="alert">Part of this page could not load: ${esc(friendly(firstErr.error))}</p>` : ''}
+    <header class="loc-head">
+      <p class="muted">${esc(famName(fam))}, ${l.kind === 'trip' ? 'trip or rental' : 'property'}${l.archived ? ', archived' : ''}</p>
+      <h1 class="loc-city">${esc(l.city || l.name)}</h1>
+      ${l.name !== (l.city || l.name) ? `<p><strong>${esc(l.name)}</strong></p>` : ''}
+      <ul class="facts">
+        ${l.kind === 'trip' ? `<li>Stay <b>${esc(fmtShort(l.start_date))} – ${esc(fmtDate(l.end_date))}</b></li>` : ''}
+        ${l.address || l.country ? `<li>${esc([l.address, l.country].filter(Boolean).join(', '))}</li>` : ''}
+        ${l.onedrive_link ? `<li><a href="${esc(l.onedrive_link)}" target="_blank" rel="noopener">OneDrive folder</a></li>` : ''}
+      </ul>
+      <div><button class="btn" id="editLoc">Edit details or archive</button></div>
+    </header>
+    <nav class="jump" aria-label="Sections">${[['emergency', 'Emergency'], ['contacts', 'Contacts'], ['staff', 'Staff'], ['orders', 'Post orders'], ['invoices', 'Invoices'], ['audits', l.kind === 'trip' ? 'Risk assessment' : 'Audits']]
+      .map(([k, t]) => `<button data-jump="sec-${k}">${t}</button>`).join('')}</nav>
+    <section class="sec" id="sec-emergency">${secHead('Emergency procedures', addBtn('procedure', 'Add a procedure'))}${procs}</section>
+    <section class="sec" id="sec-contacts">${secHead('Contacts', addBtn('contact', 'Add a contact'))}${contacts}</section>
+    <section class="sec" id="sec-staff">${secHead(`Staff (${staff.filter((s) => s.active).length})`, '<button class="btn" id="newStaff">Add a person</button>')}
+      <p class="muted small" style="margin:0">To assign someone who already exists, open them in the Staff tab and tick this location.</p>${staffHtml}</section>
+    <section class="sec" id="sec-orders">${secHead('Post orders', `<button class="btn" id="newOrder">${D.post_order.length ? 'New version' : 'Add post orders'}</button>`)}${orders}</section>
+    <section class="sec" id="sec-invoices">${secHead('Invoices', addBtn('invoice', 'Add an invoice'))}${invoices}</section>
+    <section class="sec" id="sec-audits">${secHead(l.kind === 'trip' ? 'Risk assessment' : 'Audits and assessments', `<button class="btn" id="newAudit">${l.kind === 'trip' ? 'New risk assessment' : 'New audit'}</button>`)}${audits}</section>`, 'home');
+  if (y) window.scrollTo(0, y); else window.scrollTo(0, 0);
+
+  const refresh = () => viewLocation(id);
+  $('#back').onclick = () => viewHome();
+  $('#editLoc').onclick = () => editForm('location', l, {}, async () => { await loadBase(); viewLocation(id); });
+  $$('[data-jump]').forEach((b) => { b.onclick = () => document.getElementById(b.dataset.jump).scrollIntoView({ behavior: 'smooth' }); });
+  $$('[data-new]').forEach((b) => {
+    const key = b.dataset.new;
+    const c = ctx(key);
+    if (key === 'procedure') c.prefill = { sort_order: D.procedure.length + 1 };
+    if (key === 'invoice') c.prefill = { currency: guessCurrency(l), status: 'received', invoice_date: isoToday() };
+    b.onclick = () => editForm(key, null, c, refresh);
+  });
+  $$('[data-edit]').forEach((b) => { b.onclick = () => editForm(b.dataset.edit, D[b.dataset.edit][+b.dataset.i], ctx(b.dataset.edit), refresh); });
+  $('#newStaff').onclick = () => editForm('staff', null, { family_office_id: fam, prefill: { _locs: [id] } }, async (saved) => { await refresh(); if (saved) staffDetail(saved.id); });
+  $('#newOrder').onclick = () => {
+    const c = ctx('post_order');
+    const cur = D.post_order[0];
+    if (cur) c.prefill = { title: cur.title, content: cur.content };
+    editForm('post_order', null, c, refresh);
+  };
+  $('#newAudit').onclick = () => {
+    const c = ctx('assessment');
+    c.prefill = { kind: l.kind === 'trip' ? 'pre_trip' : 'property_audit', assessed_on: isoToday(), status: 'draft',
+      title: l.kind === 'trip' ? `Pre-trip risk assessment, ${l.city || l.name}` : `Security audit, ${l.city || l.name}` };
+    editForm('assessment', null, c, async (saved) => { await refresh(); if (saved) assessmentDetail(saved.id); });
+  };
+  $$('[data-staff]').forEach((b) => { b.onclick = () => staffDetail(b.dataset.staff); });
+  $$('[data-audit]').forEach((b) => { b.onclick = () => assessmentDetail(b.dataset.audit); });
+  $$('[data-status]').forEach((sel) => {
+    sel.onchange = async () => {
+      sel.disabled = true;
+      const { error } = await db.from('invoices').update({ status: sel.value }).eq('id', sel.dataset.status);
+      sel.disabled = false;
+      if (error) { alert(friendly(error)); refresh(); return; }
+      refresh();
+    };
+  });
+  bindFiles(app);
+}
+
+/* ---------- Fiche d'une personne ---------- */
+function staffDetail(id) {
+  const m = openModal('Person', loading, true);
+  async function draw() {
+    const { data: s, error } = await db.from('staff').select('*, suppliers(company), staff_documents(*), staff_locations(location_id)').eq('id', id).maybeSingle();
+    if (error || !s) { m.body.innerHTML = `<p class="error">${esc(error ? friendly(error) : 'This person no longer exists.')}</p>`; return; }
+    m.setTitle(s.full_name);
+    s._locs = (s.staff_locations || []).map((x) => x.location_id);
+    const docs = (s.staff_documents || []).slice().sort((a, b) => String(a.expiry_date || '9999').localeCompare(String(b.expiry_date || '9999')));
+    m.body.innerHTML = `<div class="stack">
+      <div class="line">${s.role_title ? `<span>${esc(s.role_title)}</span>` : ''}${s.suppliers ? `<span class="muted">${esc(s.suppliers.company)}</span>` : ''}
+        <span class="muted">${esc(famName(s.family_office_id))}</span>${s.active ? '<span class="tag good">Active</span>' : '<span class="tag">Archived</span>'}</div>
+      <div class="line small">${s.phone ? `<a href="tel:${esc(tel(s.phone))}">${esc(s.phone)}</a>` : ''}${s.email ? `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>` : ''}
+        ${(s.languages || []).length ? `<span class="muted">Speaks ${esc(s.languages.join(', '))}</span>` : ''}</div>
+      <p class="small" style="margin:0">Works at: ${s._locs.length ? s._locs.map((x) => esc(locLabel(x))).join(', ') : '<span class="muted">no location</span>'}</p>
+      <div><button class="btn" id="sEdit">Edit details, locations or archive</button></div>
+      <div class="row-between wrap"><h3 class="h-sec" style="font-size:1.25rem">Documents</h3><button class="btn" id="dAdd">Add a document</button></div>
+      ${docs.length ? `<ul class="list">${docs.map((d, i) => `<li><div class="line">
+          <strong>${esc(DOC[d.doc_type] || d.doc_type)}</strong>${d.title ? `<span class="muted">${esc(d.title)}</span>` : ''}${expiryTag(d.expiry_date)}
+          <span class="push">${fileBtn(d.file_path, 'Open')} <button class="link" data-d="${i}">Edit</button></span></div></li>`).join('')}</ul>`
+        : '<p class="empty">No document yet. Add the passport or ID, the work permit and the contract, with their expiry dates.</p>'}
+    </div>`;
+    const done = async () => { await draw(); S.refresh(); };
+    $('#sEdit', m.body).onclick = () => editForm('staff', s, { family_office_id: s.family_office_id }, async (saved) => {
+      if (!saved) { m.close(); S.refresh(); return; }
+      await draw(); S.refresh();
+    });
+    const dctx = { family_office_id: s.family_office_id, insert: { staff_id: s.id } };
+    $('#dAdd', m.body).onclick = () => editForm('staff_document', null, dctx, done);
+    $$('[data-d]', m.body).forEach((b) => { b.onclick = () => editForm('staff_document', docs[+b.dataset.d], dctx, done); });
+    bindFiles(m.body);
+  }
+  draw();
+}
+
+/* ---------- Fiche d'un audit / d'une évaluation ---------- */
+function assessmentDetail(id) {
+  const m = openModal('Assessment', loading, true);
+  async function draw() {
+    const { data: a, error } = await db.from('assessments').select('*, assessment_findings(*), assessment_actions(*)').eq('id', id).maybeSingle();
+    if (error || !a) { m.body.innerHTML = `<p class="error">${esc(error ? friendly(error) : 'This assessment no longer exists.')}</p>`; return; }
+    m.setTitle(a.title);
+    const findings = (a.assessment_findings || []).slice().sort((x, y) => (x.created_at < y.created_at ? -1 : 1));
+    const actions = (a.assessment_actions || []).slice().sort((x, y) => String(x.deadline || '9999').localeCompare(String(y.deadline || '9999')));
+    const risk = RISK[a.overall_risk];
+    const answers = PRE_TRIP.filter(([k]) => a.answers && a.answers[k]);
+    m.body.innerHTML = `<div class="stack">
+      <div class="line"><span class="muted">${a.kind === 'pre_trip' ? 'Pre-trip risk assessment' : 'Property audit'}, ${esc(fmtDate(a.assessed_on))}, ${esc(locLabel(a.location_id))}</span>
+        ${risk ? `<span class="tag ${risk[1]}">${risk[0]}</span>` : ''}<span class="tag ${a.status === 'completed' ? 'good' : 'warn'}">${a.status === 'completed' ? 'Completed' : 'Draft'}</span></div>
+      <div><button class="btn" id="aEdit">Edit the assessment</button></div>
+      ${answers.length ? `<dl class="answers">${answers.map(([k, label]) => `<div><dt>${esc(label)}</dt><dd class="pre">${esc(a.answers[k])}</dd></div>`).join('')}</dl>` : ''}
+      ${a.summary ? `<div><h3 class="h-sub" style="margin:0">Summary</h3><p class="pre">${esc(a.summary)}</p></div>` : ''}
+      <div class="row-between wrap"><h3 class="h-sec" style="font-size:1.25rem">Findings (${findings.length})</h3><button class="btn" id="fAdd">Add a finding</button></div>
+      ${findings.length ? `<ul class="list">${findings.map((f, i) => `<li><div class="line">${f.category ? `<strong>${esc(f.category)}</strong>` : ''}
+          ${RISK[f.risk] ? `<span class="tag ${RISK[f.risk][1]}">${RISK[f.risk][0]}</span>` : ''}<span class="push"><button class="link" data-f="${i}">Edit</button></span></div>
+          <p class="pre" style="margin:0">${esc(f.finding)}</p>${f.recommendation ? `<p class="pre muted small" style="margin:0">Recommendation: ${esc(f.recommendation)}</p>` : ''}</li>`).join('')}</ul>`
+        : '<p class="empty">No finding yet.</p>'}
+      <div class="row-between wrap"><h3 class="h-sec" style="font-size:1.25rem">Actions (${actions.filter((x) => x.status !== 'done').length} open)</h3><button class="btn" id="cAdd">Add an action</button></div>
+      ${actions.length ? `<ul class="list">${actions.map((x, i) => {
+        const late = x.status !== 'done' && x.deadline && daysUntil(x.deadline) < 0;
+        return `<li><div class="line"><strong>${esc(x.description)}</strong>${late ? '<span class="tag bad">Late</span>' : ''}
+          <span class="push"><select class="mini" data-act="${x.id}" aria-label="Status">${opts(ACT).map(([k, t]) => `<option value="${k}" ${x.status === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+          <button class="link" data-c="${i}">Edit</button></span></div>
+          <p class="muted small" style="margin:0">${esc([x.owner ? `Owner: ${x.owner}` : '', x.deadline ? `Deadline: ${fmtDate(x.deadline)}` : 'No deadline'].filter(Boolean).join(', '))}</p></li>`;
+      }).join('')}</ul>` : '<p class="empty">No action yet.</p>'}
+    </div>`;
+    const done = async () => { await draw(); S.refresh(); };
+    const sub = { insert: { assessment_id: a.id } };
+    $('#aEdit', m.body).onclick = () => editForm('assessment', a, { family_office_id: a.family_office_id }, async (saved) => {
+      if (!saved) { m.close(); S.refresh(); return; }
+      await done();
+    });
+    $('#fAdd', m.body).onclick = () => editForm('finding', null, sub, done);
+    $('#cAdd', m.body).onclick = () => editForm('action', null, { ...sub, prefill: { status: 'open' } }, done);
+    $$('[data-f]', m.body).forEach((b) => { b.onclick = () => editForm('finding', findings[+b.dataset.f], sub, done); });
+    $$('[data-c]', m.body).forEach((b) => { b.onclick = () => editForm('action', actions[+b.dataset.c], sub, done); });
+    $$('[data-act]', m.body).forEach((sel) => {
+      sel.onchange = async () => {
+        const { error } = await db.from('assessment_actions').update({ status: sel.value }).eq('id', sel.dataset.act);
+        if (error) alert(friendly(error));
+        done();
+      };
+    });
+  }
+  draw();
+}
+
+/* ---------- Personnel (toutes les personnes) ---------- */
+async function viewStaff() {
+  S.refresh = viewStaff;
+  S.curLoc = null;
+  shell(loading, 'staff');
+  const { data, error } = await db.from('staff').select('*, suppliers(company), staff_documents(expiry_date), staff_locations(location_id)').order('full_name');
+  if (error) { $('#main').innerHTML = `<p class="error">${esc(friendly(error))}</p>`; return; }
+  const block = (f) => {
+    const list = (data || []).filter((s) => s.family_office_id === f.id).sort((a, b) => (a.active === b.active ? 0 : a.active ? -1 : 1));
+    return `<section class="family"><div class="row-between wrap"><h2 class="h-fam" style="flex:1">${esc(f.name)}</h2>
+        <button class="btn" data-addstaff="${f.id}">Add a person</button></div>
+      ${list.length ? `<ul class="list">${list.map((s) => {
+        const warn = (s.staff_documents || []).filter((d) => d.expiry_date && daysUntil(d.expiry_date) <= 60).length;
+        const locs = (s.staff_locations || []).map((x) => locLabel(x.location_id)).filter(Boolean);
+        return `<li><button class="row-btn" data-staff="${s.id}"><span class="row-main">${esc(s.full_name)}</span>
+          <span class="muted small">${esc([s.role_title, s.suppliers && s.suppliers.company, locs.join(', ')].filter(Boolean).join(', '))}</span>
+          ${s.active ? '' : '<span class="tag">Archived</span>'}${warn ? `<span class="tag bad">${warn} document${warn > 1 ? 's' : ''} to renew</span>` : ''}</button></li>`;
+      }).join('')}</ul>` : '<p class="empty">Nobody yet.</p>'}</section>`;
+  };
+  $('#main').innerHTML = `<h1 class="h-page">Staff</h1>${S.families.map(block).join('')}`;
+  $$('[data-staff]').forEach((b) => { b.onclick = () => staffDetail(b.dataset.staff); });
+  $$('[data-addstaff]').forEach((b) => {
+    b.onclick = () => editForm('staff', null, { family_office_id: b.dataset.addstaff }, async (saved) => { await viewStaff(); if (saved) staffDetail(saved.id); });
+  });
+}
+
+/* ---------- Fournisseurs ---------- */
+async function viewSuppliers() {
+  S.refresh = viewSuppliers;
+  S.curLoc = null;
+  shell(loading, 'suppliers');
+  const { data, error } = await db.from('suppliers').select('*').order('company');
+  if (error) { $('#main').innerHTML = `<p class="error">${esc(friendly(error))}</p>`; return; }
+  const rows = data || [];
+  const after = async () => { await loadBase(); viewSuppliers(); };
+  const block = (f) => {
+    const list = rows.filter((s) => s.family_office_id === f.id).sort((a, b) => (a.active === b.active ? 0 : a.active ? -1 : 1));
+    return `<section class="family"><div class="row-between wrap"><h2 class="h-fam" style="flex:1">${esc(f.name)}</h2>
+        <button class="btn" data-addsup="${f.id}">Add a supplier</button></div>
+      ${list.length ? `<ul class="list">${list.map((s) => `<li><div class="line"><strong>${esc(s.company)}</strong>
+          ${s.service ? `<span class="muted">${esc(s.service)}</span>` : ''}${s.active ? '' : '<span class="tag">Archived</span>'}
+          <span class="push">${fileBtn(s.contract_path, 'Contract')} <button class="link" data-sup="${s.id}">Edit</button></span></div>
+          <div class="line small">${s.contact_name ? `<span>${esc(s.contact_name)}</span>` : ''}${s.phone ? `<a href="tel:${esc(tel(s.phone))}">${esc(s.phone)}</a>` : ''}
+          ${s.email ? `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>` : ''}</div></li>`).join('')}</ul>` : '<p class="empty">No supplier yet.</p>'}</section>`;
+  };
+  $('#main').innerHTML = `<h1 class="h-page">Suppliers</h1>
+    <p class="muted" style="margin:0">To archive a supplier (for example Eagle Security Gibraltar), open it and untick “Active supplier”.</p>
+    ${S.families.map(block).join('')}`;
+  $$('[data-sup]').forEach((b) => { b.onclick = () => editForm('supplier', rows.find((x) => x.id === b.dataset.sup), {}, after); });
+  $$('[data-addsup]').forEach((b) => { b.onclick = () => editForm('supplier', null, { family_office_id: b.dataset.addsup }, after); });
+  bindFiles($('#main'));
+}
+
+/* ---------- Comptes (administrateur) ---------- */
+async function viewUsers() {
+  if (!isAdmin()) return viewHome();
+  S.refresh = viewUsers;
+  S.curLoc = null;
+  shell(loading, 'users');
+  const { data, error } = await db.from('portal_users').select('*').order('email');
+  if (error) { $('#main').innerHTML = `<p class="error">${esc(friendly(error))}</p>`; return; }
+  const roles = [['', 'No access'], ['admin', 'Admin (everything)'], ['editor', 'Editor (both families)'], ['director', 'Director (read only, one family)']];
+  $('#main').innerHTML = `<h1 class="h-page">Users</h1>
+    <p class="muted" style="margin:0">To add someone: Supabase → Authentication → Users → Invite user. They appear here once invited. Then choose their role.</p>
+    <ul class="list">${(data || []).map((u) => `<li data-u="${u.id}"><div class="form-grid">
+        <p class="fld" style="margin:0"><strong>${esc(u.email)}</strong>${u.id === S.me.id ? ' <span class="tag">You</span>' : ''}</p>
+        <label class="fld half">Name<input data-name value="${esc(u.full_name || '')}"></label>
+        <label class="fld half">Role<select data-role>${roles.map(([k, t]) => `<option value="${k}" ${(u.role || '') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="fld half">Family office (for directors)<select data-fam><option value="">None</option>${S.families.map((f) =>
+          `<option value="${f.id}" ${u.family_office_id === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
+        <label class="check fld half"><input type="checkbox" data-active ${u.active ? 'checked' : ''}>Account active</label>
+        <p class="error fld" data-err hidden></p>
+        <div class="fld row-end"><button class="btn primary" data-save>Save</button></div>
+      </div></li>`).join('')}</ul>`;
+  $$('[data-u]').forEach((li) => {
+    $('[data-save]', li).onclick = async () => {
+      const err = $('[data-err]', li);
+      const payload = {
+        full_name: $('[data-name]', li).value.trim() || null,
+        role: $('[data-role]', li).value || null,
+        family_office_id: $('[data-fam]', li).value || null,
+        active: $('[data-active]', li).checked,
+      };
+      if (payload.role === 'director' && !payload.family_office_id) return showErr(err, 'A director must have a family office.');
+      if (li.dataset.u === S.me.id && payload.role !== 'admin') {
+        if (!confirm('You are removing your own admin rights. You will lose access to this tab. Continue?')) return;
+      }
+      const { error: e } = await db.from('portal_users').update(payload).eq('id', li.dataset.u);
+      if (e) return showErr(err, friendly(e));
+      showErr(err, '');
+      $('[data-save]', li).textContent = 'Saved';
+      setTimeout(() => { const b = $('[data-save]', li); if (b) b.textContent = 'Save'; }, 1500);
+    };
+  });
+}
+
+/* ---------- Lancement ---------- */
+db.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT' && S.me) { S.me = null; viewLogin('You have been signed out.'); }
+});
+(async () => {
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) return viewLogin();
+  if (NEEDS_PASSWORD) return viewSetPassword();
+  afterLogin();
+})();
+})();
+  </script>
+</body>
+</html>
