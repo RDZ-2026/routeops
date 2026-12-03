@@ -516,6 +516,30 @@ function setSyncState(state, label){
 function getSession(){ try{ return JSON.parse(localStorage.getItem(SK)||'null'); }catch(e){ return null; } }
 function sessionOk(s){ return s && s.token && s.expires_at > Math.floor(Date.now()/1000)+30; }
 
+// ── Persistent session (v4) ─────────────────────────────────
+// Accounts listed here are never logged out by token expiry: the access token
+// is renewed on load, every 50 min, when the tab comes back and when the
+// network returns. Only "Se déconnecter" (or a refresh token rejected by
+// Supabase) ends the session.
+const PERSIST_EMAILS = ['g.girard@rdz-security-management.ch'];
+const REFRESH_EVERY_MS = 50*60*1000;
+let _refreshTimer = null;
+function isPersistent(s){
+  return !!(s && s.email && s.refresh && PERSIST_EMAILS.indexOf(String(s.email).toLowerCase()) >= 0);
+}
+function startPersistentRefresh(){
+  stopPersistentRefresh();
+  if(!isPersistent(currentSession)) return;
+  _refreshTimer = setInterval(()=>{ ensureFreshSession(true).catch(()=>{}); }, REFRESH_EVERY_MS);
+}
+function stopPersistentRefresh(){ if(_refreshTimer){ clearInterval(_refreshTimer); _refreshTimer=null; } }
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState==='visible' && isPersistent(currentSession)) ensureFreshSession().catch(()=>{});
+});
+window.addEventListener('online', ()=>{
+  if(isPersistent(currentSession)) ensureFreshSession().then(()=>{ if(currentSession) fetchState(); }).catch(()=>{});
+});
+
 function doLogin(){
   const email = document.getElementById('login-email').value.trim();
   const pass = document.getElementById('login-pass').value;
@@ -543,11 +567,12 @@ function applySession(session){
   currentToken = session.token; currentSession = session;
   document.getElementById('login-screen').style.display='none';
   document.getElementById('app').style.display='flex';
+  startPersistentRefresh();
   fetchState();
 }
 
 function doLogout(){
-  stopMessagePolling(); stopUnreadPolling(); stopEquipPolling(); PLAN_DEFAULTS_APPLIED = false;
+  stopMessagePolling(); stopUnreadPolling(); stopEquipPolling(); stopPersistentRefresh(); PLAN_DEFAULTS_APPLIED = false;
   const s = getSession();
   localStorage.removeItem(SK);
   currentToken=null; currentSession=null; STATE=null; ACTOR=null;
@@ -588,29 +613,43 @@ function authHeaders(extra){
 // until the person logged out and back in. This refreshes it transparently,
 // right before it's needed, using the long-lived refresh_token saved at login
 // — so a shift can be created hours into a session without any manual step.
-async function ensureFreshSession(){
+let _refreshing = null;
+async function ensureFreshSession(force){
   if(!currentSession) return;
-  if(currentSession.expires_at > Math.floor(Date.now()/1000)+30) return;
-  try{
-    const r = await fetch(SUPA_URL+'/auth/v1/token?grant_type=refresh_token', {
-      method:'POST', headers:{'Content-Type':'application/json','apikey':SUPA_ANON},
-      body: JSON.stringify({ refresh_token: currentSession.refresh })
-    });
-    const auth = await r.json().catch(()=>null);
-    if(!r.ok || !auth || !auth.access_token) throw new Error('refresh failed');
-    const session = {
-      token: auth.access_token, refresh: auth.refresh_token, expires_at: auth.expires_at,
-      user_id: auth.user? auth.user.id : currentSession.user_id, email: auth.user? auth.user.email : currentSession.email
-    };
-    currentToken = session.token; currentSession = session;
-    localStorage.setItem(SK, JSON.stringify(session));
-  }catch(e){
-    // The refresh_token itself is gone or invalid (very old session, revoked
-    // access...) — nothing left to try, send the person back to login rather
-    // than let every subsequent request fail silently.
+  if(!force && currentSession.expires_at > Math.floor(Date.now()/1000)+30) return;
+  if(_refreshing) return _refreshing;
+  _refreshing = (async ()=>{
+    let r, auth;
+    try{
+      r = await fetch(SUPA_URL+'/auth/v1/token?grant_type=refresh_token', {
+        method:'POST', headers:{'Content-Type':'application/json','apikey':SUPA_ANON},
+        body: JSON.stringify({ refresh_token: currentSession.refresh })
+      });
+      auth = await r.json().catch(()=>null);
+    }catch(e){
+      // Network problem (offline, tunnel...): keep the session, retry later.
+      throw new Error('Connexion impossible — réessayez dès que le réseau revient.');
+    }
+    if(r.ok && auth && auth.access_token){
+      const session = {
+        token: auth.access_token, refresh: auth.refresh_token || currentSession.refresh,
+        expires_at: auth.expires_at || (Math.floor(Date.now()/1000) + (auth.expires_in||3600)),
+        user_id: auth.user? auth.user.id : currentSession.user_id,
+        email: auth.user? auth.user.email : currentSession.email
+      };
+      currentToken = session.token; currentSession = session;
+      localStorage.setItem(SK, JSON.stringify(session));
+      return;
+    }
+    if(r.status >= 500){
+      throw new Error('Serveur indisponible — réessayez dans un instant.');
+    }
+    // Supabase rejected the refresh token (revoked, password changed...):
+    // nothing left to try, back to login.
     doLogout();
     throw new Error('Votre session a expiré, merci de vous reconnecter.');
-  }
+  })();
+  try{ return await _refreshing; } finally { _refreshing = null; }
 }
 async function restSelect(table, query){
   await ensureFreshSession();
@@ -3982,7 +4021,7 @@ async function deletePlanningViewAction(id){
 // ── BOOT ────────────────────────────────────────────────────
 (function init(){
   const s = getSession();
-  if(sessionOk(s)){
+  if(sessionOk(s) || isPersistent(s)){
     applySession(s);
   }
 })();
