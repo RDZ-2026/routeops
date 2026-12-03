@@ -1,3 +1,4 @@
+<!-- RDZ · Planning_RDZ · v10 · 2026-12-03 · base v9 + nouveau design de la grille planning (couleurs, lisibilité) · la page ne bouge plus après création/modification d’un service -->
 <!-- RDZ · Planning_RDZ · v9 · 2026-11-19 · base v8 + congés payés comptés en heures (totaux planning, compteur d’heures, export paie) · correctif fmtHours -->
 <!-- RDZ · Planning_RDZ · v6 · 2026-10-14 · base v5 + statut « Sous-traitant » (agents hors base RH : planifiables, exclus de la paie et du compteur d’heures) -->
 <!DOCTYPE html>
@@ -288,7 +289,7 @@ td{padding:8px 10px;border-bottom:1px solid #f0eeeb;font-size:12.5px;vertical-al
   .content{padding:16px;padding-top:60px;}
 }
 </style>
-\n<style id="rdz-design-system-patch">
+<style id="rdz-design-system-patch">
 :root{
  --red:#d71920;--accent-hover:#b31219;--anthracite:#111c2e;
  --bg:#f4f7fb;--bg2:#eef2f7;--white:#fff;
@@ -337,7 +338,7 @@ a{color:var(--red)}
 .modal-overlay{background:rgba(15,23,42,.52);backdrop-filter:blur(4px)}.modal{border-radius:14px;border:1px solid rgba(226,232,240,.85);box-shadow:var(--shadow-lg)}.modal-head{border-top:3px solid var(--red);border-radius:14px 14px 0 0}.modal-title{font-family:'DM Sans',sans-serif;font-weight:750;letter-spacing:-.02em;}
 .toast{background:#111c2e;}
 @media(max-width:880px){.content{padding:66px 16px 48px}.sidebar{width:240px}.sidebar-brand{padding-top:15px}.ph-title{font-size:24px}}
-</style>\n
+</style>
 <style id="rdz-design-system-fix">
 /* Correctif RDZ — présentation uniquement */
 .login-logo{width:190px!important;height:72px!important;max-width:100%!important;overflow:hidden!important;background:#fff!important;margin:0 auto 12px!important;}
@@ -353,6 +354,130 @@ a{color:var(--red)}
 .finp:focus,.fsel:focus,.ftxt:focus{border-color:#d71920!important;box-shadow:0 0 0 3px rgba(215,25,32,.10)!important;}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style id="rdz-planning-v10">
+/* ═══ RDZ Planning v10 — couche de présentation (aucun impact fonctionnel) ═══ */
+:root{
+  --ink:#0f172a; --muted:#64748b; --line:#e8edf3; --line2:#dbe3ec; --soft:#f8fafc;
+  --pub:#2563eb; --pub-bg:#eaf1ff; --pub-ink:#1e3a8a;
+  --val:#059669; --val-bg:#e6f7f0; --val-ink:#065f46;
+  --done:#d97706; --done-bg:#fff4e0; --done-ink:#7c4a03;
+  --ctl:#7c3aed; --ctl-bg:#f1ebff; --ctl-ink:#4c1d95;
+  --draft:#94a3b8; --draft-bg:#ffffff; --draft-ink:#334155;
+}
+body{background:#f3f6fa;}
+.content{max-width:1680px;}
+
+/* En-tête de page */
+#panel-planning .ph{align-items:center;margin-bottom:16px;}
+#panel-planning .ph-title{font-size:28px;}
+#panel-planning .ph-right .btn-ghost{background:#fff;border:1px solid var(--line2);color:#334155;box-shadow:0 1px 2px rgba(15,23,42,.04);}
+#panel-planning .ph-right .btn-ghost:hover{border-color:#b8c4d3;background:#fff;color:var(--ink);}
+#panel-planning .ph-right .btn-primary{box-shadow:0 6px 16px rgba(215,25,32,.25);padding:8px 14px;}
+
+/* Barre d'outils en carte */
+.plan-toolbar{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;gap:8px;box-shadow:0 2px 10px rgba(15,23,42,.04);margin-bottom:12px;}
+.plan-toolbar .sel,.plan-toolbar input.sel{height:34px;padding:6px 10px;border:1px solid var(--line2);border-radius:9px;font-size:13px;background:#fff;}
+.plan-toolbar .btn-sm{height:34px;padding:0 12px;}
+.plan-toolbar .btn-ghost{background:#f1f5f9;color:#334155;border:1px solid transparent;}
+.plan-toolbar .btn-ghost:hover{background:#e7edf5;}
+.plan-toolbar .checkline{font-size:12.5px;color:#475569;padding:0 4px;}
+.seg{display:inline-flex;background:#eef2f7;border-radius:10px;padding:3px;gap:2px;}
+.seg .btn{height:28px!important;border-radius:8px!important;padding:0 12px!important;background:transparent;color:#475569;border:none!important;box-shadow:none;}
+.seg .btn:hover{background:rgba(255,255,255,.7);color:var(--ink);}
+.seg .btn.btn-primary{background:#fff;color:var(--red);box-shadow:0 1px 4px rgba(15,23,42,.14);}
+
+/* Pastilles de couverture & légende */
+.cov-chips{margin:0 0 10px;}
+.plan-legend{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px;}
+.lg-item{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:4px 10px 4px 8px;border-radius:999px;background:#fff;border:1px solid var(--line);color:#475569;}
+.lg-item::before{content:"";width:10px;height:10px;border-radius:3px;}
+.lg-draft::before{border:1.5px dashed var(--draft);background:#fff;}
+.lg-pub::before{background:var(--pub);} .lg-val::before{background:var(--val);}
+.lg-done::before{background:var(--done);} .lg-ctl::before{background:var(--ctl);}
+.lg-abs::before{background:repeating-linear-gradient(45deg,#fda4a4,#fda4a4 2px,#fee2e2 2px,#fee2e2 4px);}
+
+/* Grille */
+.calendar-scroll{background:#fff;border:1px solid var(--line)!important;border-radius:16px!important;box-shadow:0 10px 30px rgba(15,23,42,.06)!important;max-height:76vh;}
+.calendar .cell{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;min-height:64px;font-size:12px;}
+.calendar .cell.corner{background:#f8fafc!important;color:#475569;font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:10px 12px;box-shadow:2px 0 0 var(--line),0 1px 0 var(--line)!important;}
+.calendar .cell.day-header{background:#f8fafc!important;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;padding:8px 4px;box-shadow:0 1px 0 var(--line);color:#475569;}
+.dh-wd{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:#94a3b8;}
+.dh-num{font-size:19px;font-weight:750;color:var(--ink);line-height:1.15;letter-spacing:-.02em;}
+.dh-mo{font-size:10.5px;color:#94a3b8;font-weight:600;}
+.calendar .cell.day-header.is-weekend .dh-wd{color:#a78bfa;}
+.calendar .cell.day-header.is-today .dh-num{background:var(--red);color:#fff;border-radius:999px;min-width:30px;padding:0 8px;box-shadow:0 4px 10px rgba(215,25,32,.3);}
+.calendar .cell.day-header.is-today .dh-wd{color:var(--red);}
+.calendar .cell.day-header.is-holiday{background:#fffbeb!important;}
+.hol-tag{margin-top:3px;font-size:9.5px;font-weight:700;background:#fde68a;color:#92400e;border-radius:999px;padding:1px 7px;}
+
+.calendar .cell.row-label{background:#fff!important;padding:8px 10px;box-shadow:2px 0 0 var(--line)!important;display:flex;align-items:flex-start;}
+.rl-agent{display:flex;align-items:center;gap:9px;min-width:0;}
+.rl-av{flex-shrink:0;width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:750;letter-spacing:.02em;
+  color:hsl(var(--hue) 55% 30%);background:hsl(var(--hue) 70% 92%);border:1px solid hsl(var(--hue) 50% 82%);}
+.rl-txt{min-width:0;display:flex;flex-direction:column;gap:3px;}
+.rl-txt b{font-size:12.5px;font-weight:650;color:var(--ink);line-height:1.25;}
+.rl-badges{display:flex;flex-wrap:wrap;gap:3px;}
+.rl-badges .badge{font-size:9.5px;padding:1px 7px;font-weight:600;}
+.rl-site{display:flex;flex-direction:column;gap:1px;border-left:3px solid hsl(var(--hue) 60% 55%);padding-left:9px;}
+.rl-site b{font-size:12.5px;font-weight:650;color:var(--ink);}
+.rl-site span{font-size:11.5px;color:var(--muted);}
+
+.calendar .cell.shift-cell{background:#fff;transition:background .15s;}
+.calendar .cell.shift-cell.is-weekend{background:#fbfaff;}
+.calendar .cell.shift-cell.is-today{background:#fff6f6;box-shadow:inset 2px 0 0 rgba(215,25,32,.25),inset -2px 0 0 rgba(215,25,32,.25);}
+.calendar .cell.shift-cell.is-holiday{background:#fffcf0;}
+.calendar .cell.shift-cell.is-usually-off{background:#fff8f0;}
+.calendar .cell.shift-cell.is-absent{background:repeating-linear-gradient(45deg,#fff1f1,#fff1f1 7px,#ffe4e4 7px,#ffe4e4 14px);}
+.calendar .cell.shift-cell.is-absence-pending{background:repeating-linear-gradient(45deg,#fffbeb,#fffbeb 7px,#fef3c7 7px,#fef3c7 14px);}
+.calendar .cell.shift-cell:hover{background-color:#f8fbff;}
+.abs-tag{display:inline-block;font-size:10.5px;font-weight:700;color:#b91c1c;background:#fff;border:1px solid #fecaca;border-radius:999px;padding:1px 8px;margin-bottom:5px;}
+.abs-tag.pending{color:#92400e;border-color:#fde68a;}
+.avail-tag{font-size:10px;color:#9a3412;font-weight:600;margin-bottom:4px;}
+
+/* Cartes de service */
+.shift-chip{background:var(--draft-bg);color:var(--draft-ink);border:1.5px dashed #c3cedb;border-left:4px solid var(--draft);border-radius:9px;padding:6px 8px 6px 9px;font-size:11.5px;margin-bottom:5px;line-height:1.3;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:transform .12s,box-shadow .12s;}
+.shift-chip:hover{transform:translateY(-1px);box-shadow:0 6px 14px rgba(15,23,42,.10);filter:none;}
+.shift-chip .sc-time{font-family:'DM Mono',monospace;font-weight:600;font-size:11.5px;opacity:1;letter-spacing:-.01em;}
+.shift-chip .sc-agent{font-weight:650;font-size:11.5px;margin-top:1px;overflow:hidden;text-overflow:ellipsis;}
+.shift-chip .sc-desc{font-size:10.5px;opacity:.75;}
+.shift-chip.status-publiee{background:var(--pub-bg);color:var(--pub-ink);border:1px solid #cddcfb;border-left:4px solid var(--pub);}
+.shift-chip.status-validee{background:var(--val-bg);color:var(--val-ink);border:1px solid #bfe8d6;border-left:4px solid var(--val);}
+.shift-chip.status-effectuee,.shift-chip.status-controlee{background:var(--done-bg);color:var(--done-ink);border:1px solid #f6d9a8;border-left:4px solid var(--done);}
+.shift-chip.status-acontroler{background:var(--ctl-bg);color:var(--ctl-ink);border:1px solid #dccbfb;border-left:4px solid var(--ctl);}
+.shift-chip.no-agent{background:#fff1f1;color:#991b1b;border:1.5px dashed #f5a3a3;border-left:4px solid #dc2626;}
+.shift-chip.no-agent .sc-agent{color:#b91c1c;}
+.shift-chip.chip-selected{outline:2.5px solid var(--ink);outline-offset:1px;}
+.chip-flag{background:#fff;border:1px solid rgba(0,0,0,.08);border-radius:6px;padding:0 4px;font-size:10px;}
+.abs-pill{background:#fff;border:1px solid #fecaca;border-radius:999px;padding:0 7px;font-size:10px;}
+.slot-missing{border-radius:8px;font-size:10.5px;font-weight:600;padding:3px 7px;}
+
+/* Bouton « + » discret, visible au survol (toujours visible sur tactile) */
+.cell-add{display:flex;align-items:center;justify-content:center;height:22px;border-radius:7px;color:#b6c2d1;font-size:16px;font-weight:500;transition:all .15s;}
+.cell-add:hover{background:#fdecec;color:var(--red);}
+@media(hover:hover){
+  .calendar .cell.shift-cell .cell-add:not(.cell-target){opacity:0;}
+  .calendar .cell.shift-cell:hover .cell-add{opacity:1;}
+  .calendar .cell.shift-cell:not(:has(.shift-chip)) .cell-add{opacity:.35;}
+}
+.cell-add.cell-target{opacity:1;border:1.5px dashed var(--red);}
+
+/* Totaux */
+.calendar .cell.total-cell{background:#fbfcfe;font-family:'DM Sans',sans-serif;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:5px;padding:10px 10px;}
+.tot{display:flex;align-items:baseline;justify-content:center;gap:4px;}
+.tot-v{font-size:14px;font-weight:750;color:var(--ink);letter-spacing:-.02em;}
+.tot-t{font-size:11px;color:#94a3b8;font-weight:600;}
+.tot.over .tot-v{color:#c2410c;} .tot.ok .tot-v{color:#047857;}
+.tot-bar{height:5px;background:#edf1f6;border-radius:999px;overflow:hidden;}
+.tot-bar i{display:block;height:100%;border-radius:999px;background:#94a3b8;}
+.tot-bar i.ok{background:linear-gradient(90deg,#10b981,#059669);}
+.tot-bar i.over{background:linear-gradient(90deg,#f59e0b,#ea580c);}
+.tot-bar i.under{background:linear-gradient(90deg,#93c5fd,#60a5fa);}
+.tot-cp{font-size:10px;color:#64748b;text-align:center;font-weight:600;}
+
+/* Mode mois : plus compact */
+@media(max-width:880px){ .plan-toolbar{padding:8px;} .dh-num{font-size:16px;} }
+</style>
+
 </head>
 <body>
 
@@ -944,7 +1069,7 @@ function renderNav(){
 function switchTab(id){ stopMessagePolling(); UI.tab = id; renderNav(); renderCurrentPanel(); closeSidebar(); }
 function toggleSidebar(){ document.getElementById('sidebar')?.classList.toggle('open'); }
 function closeSidebar(){ document.getElementById('sidebar')?.classList.remove('open'); }
-function renderCurrentPanel(){
+function renderCurrentPanelRaw(){
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
   const map = { overview:'panel-overview', planning:'panel-planning', agents:'panel-agents', sites:'panel-sites', heures:'panel-heures', messages:'panel-messages', settings:'panel-settings' };
   const el = document.getElementById(map[UI.tab]||'panel-overview');
@@ -959,6 +1084,35 @@ function renderCurrentPanel(){
   else if(UI.tab==='settings') renderSettings(el);
 }
 
+// v10 — Re-rendering a panel (after creating/editing/moving a shift, polling, filters…)
+// replaces its HTML, which used to send the page and the planning grid back to the top.
+// We capture the page scroll and the grid's inner scroll before, and restore them after,
+// as long as the user stays on the same tab and the same planning period/view.
+let RENDER_SCROLL_KEY = null;
+function renderScrollKey(){
+  const f = (typeof PLAN_FILTER!=='undefined' && PLAN_FILTER)? PLAN_FILTER : {};
+  return UI.tab==='planning'? ['planning',f.mode,f.anchor,f.view,f.scope,f.site,f.viewId].join('|') : UI.tab;
+}
+function renderCurrentPanel(){
+  const key = renderScrollKey();
+  const sameTab = RENDER_SCROLL_KEY!==null && RENDER_SCROLL_KEY.split('|')[0]===key.split('|')[0];
+  const samePeriod = RENDER_SCROLL_KEY===key;
+  const winX = window.scrollX, winY = window.scrollY;
+  const cal = document.getElementById('calendar-scroll');
+  const calPos = (cal && samePeriod)? { left:cal.scrollLeft, top:cal.scrollTop } : null;
+  const panel = document.querySelector('.panel.active');
+  if(sameTab && panel) panel.style.minHeight = panel.offsetHeight+'px';   // avoids the page collapsing during the swap
+  renderCurrentPanelRaw();
+  RENDER_SCROLL_KEY = key;
+  if(!sameTab){ if(panel) panel.style.minHeight=''; return; }
+  const restore = ()=>{
+    const c = document.getElementById('calendar-scroll');
+    if(c && calPos){ c.scrollLeft = calPos.left; c.scrollTop = calPos.top; c.dispatchEvent(new Event('scroll')); }
+    if(window.scrollX!==winX || window.scrollY!==winY) window.scrollTo(winX, winY);
+  };
+  restore();
+  requestAnimationFrame(()=>{ restore(); const p = document.querySelector('.panel.active'); if(p) p.style.minHeight=''; if(panel && panel!==p) panel.style.minHeight=''; });
+}
 function openModal(id, title, bodyHtml, actionsHtml){
   const root = document.getElementById('modal-root');
   root.innerHTML = `<div class="modal-overlay open" id="${id}-overlay" onmousedown="if(event.target===this)closeModal()">
@@ -1497,12 +1651,15 @@ function agentAbsenceOn(agentId, date){
 // Full weekday + day + full month name for the planning calendar's day headers
 // (e.g. "lundi 21 septembre"), always computed in UTC to match how `days` (an
 // array of YYYY-MM-DD strings) is built, regardless of the viewer's local timezone.
+function isWeekendISO(d){ const g = new Date(d+'T12:00:00Z').getUTCDay(); return g===0 || g===6; }
 function dayHeaderLabel(d){
   const date = new Date(d+'T12:00:00Z');
   const weekday = date.toLocaleDateString('fr-CH', { weekday:'long', timeZone:'UTC' });
   const dayMonth = date.toLocaleDateString('fr-CH', { day:'numeric', month:'long', timeZone:'UTC' });
   const hn = holidayName(d);
-  return `${weekday}<br>${dayMonth}${hn? `<br><span class="hol-tag">${esc(hn)}</span>` : ''}`;
+  const wdShort = date.toLocaleDateString('fr-CH', { weekday:'short', timeZone:'UTC' }).replace('.','');
+  const mon = date.toLocaleDateString('fr-CH', { month:'short', timeZone:'UTC' }).replace('.','');
+  return `<span class="dh-wd" title="${esc(weekday+' '+dayMonth)}">${esc(wdShort)}</span><span class="dh-num">${date.getUTCDate()}</span><span class="dh-mo">${esc(mon)}</span>${hn? `<span class="hol-tag">${esc(hn)}</span>` : ''}`;
 }
 function mondayOf(dateStr){
   const d = new Date(dateStr+'T12:00:00Z');
@@ -2604,7 +2761,7 @@ function renderPlanning(el){
         const draftCount = visibleDraftShiftIds(activeSites, days).length;
         return draftCount? `<button class="btn btn-success btn-sm" onclick="publishVisibleDrafts()">📤 Publier ${draftCount} service${draftCount>1?'s':''}</button>` : '';
       })()}
-      <div style="display:flex;gap:0;border:1.5px solid var(--border2);border-radius:9px;overflow:hidden;">
+      <div class="seg">
         <button class="btn btn-sm ${PLAN_FILTER.mode==='week'?'btn-primary':'btn-ghost'}" style="border-radius:0;" onclick="planSetMode('week')">Semaine</button>
         <button class="btn btn-sm ${PLAN_FILTER.mode==='month'?'btn-primary':'btn-ghost'}" style="border-radius:0;" onclick="planSetMode('month')">Mois</button>
       </div>
@@ -2618,7 +2775,7 @@ function renderPlanning(el){
         ${planningViews.length? `<optgroup label="Vues personnalisées">${planningViews.map(v=>`<option value="view:${v.id}" ${PLAN_FILTER.scope==='view'&&PLAN_FILTER.viewId===v.id?'selected':''}>${esc(v.name)}</option>`).join('')}</optgroup>` : ''}
       </select>
       ${PLAN_FILTER.scope==='site'? `<select class="sel" onchange="PLAN_FILTER.site=this.value;renderCurrentPanel()"><option value="">Tous les sites</option>${allSites.map(s=>`<option value="${s.id}" ${PLAN_FILTER.site===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
-      <div style="display:flex;gap:0;border:1.5px solid var(--border2);border-radius:9px;overflow:hidden;">
+      <div class="seg">
         <button class="btn btn-sm ${PLAN_FILTER.view==='site'?'btn-primary':'btn-ghost'}" style="border-radius:0;" onclick="planSetView('site')">Vue par site</button>
         <button class="btn btn-sm ${PLAN_FILTER.view==='agent'?'btn-primary':'btn-ghost'}" style="border-radius:0;" onclick="planSetView('agent')">Vue par agent</button>
       </div>
@@ -2633,13 +2790,13 @@ function renderPlanning(el){
       ${PLAN_FILTER.view==='agent'? `<label class="checkline" title="Agents disponibles ce jour-là (sans service ni congé)">Libres le <input type="date" class="sel" value="${PLAN_FILTER.freeOn||''}" onchange="planSetFreeOn(this.value)">${PLAN_FILTER.freeOn? ` <button class="btn btn-ghost btn-sm" onclick="planSetFreeOn('')">✕</button>` : ''}</label>` : ''}
     </div>
     ${canManage? renderCoverageChips(activeSites) : ''}
-    <div class="plan-legend" style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:11px;color:var(--text2);margin:-6px 0 10px;">
-      ${renderStatusLegendItem('#eef1f5','Brouillon (non publié)')}
-      ${renderStatusLegendItem('#2563eb','Publié')}
-      ${renderStatusLegendItem('#16a34a','Validé par l’agent')}
-      ${renderStatusLegendItem('#d97706','Effectué')}
-      ${renderStatusLegendItem('#7c3aed','À contrôler (horaires modifiés)')}
-      ${renderStatusLegendItem('#ef4444','Congé / indisponible')}
+    <div class="plan-legend">
+      <span class="lg-item lg-draft">Brouillon (non publié)</span>
+      <span class="lg-item lg-pub">Publié</span>
+      <span class="lg-item lg-val">Validé par l’agent</span>
+      <span class="lg-item lg-done">Effectué</span>
+      <span class="lg-item lg-ctl">À contrôler (horaires modifiés)</span>
+      <span class="lg-item lg-abs">Congé / indisponible</span>
     </div>
     <div class="calendar-scroll" id="calendar-scroll">
       ${PLAN_FILTER.view==='agent' ? renderAgentCalendar(days, today, canManage, activeView) : renderSiteCalendar(activeSites, days, today, canManage)}
@@ -2651,7 +2808,7 @@ function rowHasShiftInRange(row, days){ return STATE.shifts.some(s=>s.site===row
 function normTxt(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); }
 function planSetQuery(v){
   PLAN_FILTER.q = v; renderCurrentPanel();
-  const el = document.getElementById('plan-q'); if(el){ el.focus(); const n = el.value.length; try{ el.setSelectionRange(n,n); }catch(e){} }
+  const el = document.getElementById('plan-q'); if(el){ el.focus({preventScroll:true}); const n = el.value.length; try{ el.setSelectionRange(n,n); }catch(e){} }
 }
 function planSetTeam(v){ PLAN_FILTER.team = v; renderCurrentPanel(); }
 function planSetFreeOn(v){ PLAN_FILTER.freeOn = v; renderCurrentPanel(); }
@@ -2662,9 +2819,9 @@ function renderSiteCalendar(activeSites, days, today, canManage){
   return `
     <div class="calendar" style="grid-template-columns:190px repeat(${days.length}, minmax(${PLAN_FILTER.mode==='month'?100:150}px,1fr));">
       <div class="cell corner">Postes / Services</div>
-      ${days.map(d=>`<div class="cell day-header ${d===today?'is-today':''} ${holidayName(d)?'is-holiday':''}">${dayHeaderLabel(d)}</div>`).join('')}
+      ${days.map(d=>`<div class="cell day-header ${d===today?'is-today':''} ${holidayName(d)?'is-holiday':''} ${isWeekendISO(d)?'is-weekend':''}">${dayHeaderLabel(d)}</div>`).join('')}
       ${rows.length? rows.map(r=>`
-        <div class="cell row-label">${esc(r.siteName)}<br><span style="color:var(--text3);font-weight:400;">${esc(r.post)}</span></div>
+        <div class="cell row-label"><div class="rl-site" style="--hue:${hueOf(r.siteId)}"><b>${esc(r.siteName)}</b><span>${esc(r.post)}</span></div></div>
         ${days.map(d=>renderPlanningCell(r,d,today,canManage)).join('')}
       `).join('') : `<div class="cell" style="grid-column:1/-1;color:var(--text3);">Aucun poste ${PLAN_FILTER.onlyActive?'avec service sur cette période':'configuré'+(PLAN_FILTER.scope==='site'&&PLAN_FILTER.site?' pour ce site':(PLAN_FILTER.scope==='view'?' pour cette vue':''))}.</div>`}
     </div>
@@ -2681,8 +2838,11 @@ function renderPlanningCell(row, date, today, canManage){
     addBtn = `<div class="cell-add cell-target" onclick="applySelectionToTarget({site:'${jsStr(row.siteId)}',post:'${jsStr(row.post)}',date:'${date}'})" title="${PENDING_ACTION==='copy'?'Coller ici':'Transférer ici'}">${PENDING_ACTION==='copy'?'📋':'↔'}</div>`;
   }
   const dropAttrs = canManage && !SELECT_MODE? `ondragover="handleCellDragOver(event)" ondragleave="handleCellDragLeave(event)" ondrop="handleCellDrop(event,{site:'${jsStr(row.siteId)}',post:'${jsStr(row.post)}',date:'${date}'})"` : '';
-  return `<div class="cell shift-cell ${date===today?'is-today':''} ${holidayName(date)?'is-holiday':''}" ${dropAttrs}>${chips}${missingPills}${addBtn}</div>`;
+  return `<div class="cell shift-cell ${date===today?'is-today':''} ${holidayName(date)?'is-holiday':''} ${isWeekendISO(date)?'is-weekend':''}" ${dropAttrs}>${chips}${missingPills}${addBtn}</div>`;
 }
+// Presentation helpers (v10): stable hue per id, initials for avatars.
+function hueOf(id){ let h=0; const t=String(id||''); for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))>>>0; return h%360; }
+function agentInitials(a){ const {prenom,nom} = getNomPrenom(a); return ((prenom||'').charAt(0)+(nom||'').charAt(0)).toUpperCase() || '?'; }
 function agentHasShiftInRange(agent, days){ return STATE.shifts.some(s=>s.agent===agent.id && days.includes(s.date)); }
 // Hours actually counted toward the agent's total: the shift's clock span,
 // minus its break only when that break is unpaid — same rule as the backend's
@@ -2703,8 +2863,14 @@ function agentHoursInRange(agentId, days){
 // Total affiché dans les colonnes « Total semaine / mois » : services + congés payés acceptés.
 function agentTotalCell(agentId, days, target){
   const worked = agentHoursInRange(agentId, days), cp = agentPaidLeaveHours(agentId, days).hours;
-  const main = fmtAgentHours(worked+cp, target);
-  return cp>0? `${main}<div class="hint" style="font-size:10.5px;font-weight:400;" title="dont congés payés">dont CP ${Math.round(cp*10)/10}h</div>` : main;
+  const tot = worked+cp, r1 = x=>Math.round(x*10)/10;
+  let bar = '', cls = '';
+  if(target && target>0){
+    const ratio = tot/target;
+    cls = ratio>1.05? 'over' : (ratio>=0.9? 'ok' : 'under');
+    bar = `<div class="tot-bar" title="${r1(tot)}h sur ${r1(target)}h (${Math.round(ratio*100)}%)"><i class="${cls}" style="width:${Math.min(100,Math.round(ratio*100))}%"></i></div>`;
+  }
+  return `<div class="tot ${cls}"><span class="tot-v">${r1(tot)}h</span>${target&&target>0? `<span class="tot-t">/ ${r1(target)}h</span>` : ''}</div>${bar}${cp>0? `<div class="tot-cp" title="dont congés payés">dont CP ${r1(cp)}h</div>` : ''}`;
 }
 // Renamed from a generic fmtHours to avoid colliding with an existing,
 // differently-shaped fmtHours(minutes) used elsewhere (Heures & présences) —
@@ -2756,13 +2922,13 @@ function renderAgentCalendar(days, today, canManage, activeView){
   return `
     <div class="calendar" style="grid-template-columns:190px repeat(${days.length}, minmax(${PLAN_FILTER.mode==='month'?100:150}px,1fr)) repeat(${extraCols}, 108px);">
       <div class="cell corner">Agents</div>
-      ${days.map(d=>`<div class="cell day-header ${d===today?'is-today':''} ${holidayName(d)?'is-holiday':''}">${dayHeaderLabel(d)}</div>`).join('')}
+      ${days.map(d=>`<div class="cell day-header ${d===today?'is-today':''} ${holidayName(d)?'is-holiday':''} ${isWeekendISO(d)?'is-weekend':''}">${dayHeaderLabel(d)}</div>`).join('')}
       ${showWeekCol? `<div class="cell corner" style="justify-content:center;text-align:center;">Total<br>semaine</div>` : ''}
       <div class="cell corner" style="justify-content:center;text-align:center;">Total<br>mois</div>
       ${agents.length? agents.map(a=>{
         const isSecondary = PLAN_FILTER.scope==='site' && PLAN_FILTER.site && a.primarySite!==PLAN_FILTER.site;
         return `
-        <div class="cell row-label">${esc(displayNomPrenom(a))}${subBadge(a)}${isSecondary? ' <span class="badge badge-grey" style="font-weight:400;">secondaire</span>' : ''}${a.available===false? ' <span class="badge badge-red" style="font-weight:600;">indisponible</span>' : ''}</div>
+        <div class="cell row-label"><div class="rl-agent"><span class="rl-av" style="--hue:${hueOf(a.id)}">${esc(agentInitials(a))}</span><div class="rl-txt"><b>${esc(displayNomPrenom(a))}</b>${(subBadge(a) || isSecondary || a.available===false)? `<div class="rl-badges">${subBadge(a)}${isSecondary? ' <span class="badge badge-grey">secondaire</span>' : ''}${a.available===false? ' <span class="badge badge-red">indisponible</span>' : ''}</div>` : ''}</div></div></div>
         ${days.map(d=>renderAgentPlanningCell(a,d,today,canManage)).join('')}
         ${showWeekCol? `<div class="cell total-cell">${agentTotalCell(a.id, days, a.weekly)}</div>` : ''}
         <div class="cell total-cell">${agentTotalCell(a.id, monthDays, agentMonthlyTarget(a))}</div>
@@ -2789,7 +2955,7 @@ function renderAgentPlanningCell(agent, date, today, canManage){
   const absTag = abs? `<div class="abs-tag ${abs.status==='Acceptée'?'':'pending'}" title="${esc(absenceKindLabel(abs.kind))} — ${esc(abs.status)}${absHours!=null? ' — '+fmtLeaveHours(absHours)+' payées' : ''}">${abs.status==='Acceptée'?'⛔':'⏳'} ${esc(absenceKindLabel(abs.kind))}${absHours!=null? ' · '+fmtLeaveHours(absHours) : ''}${abs.status==='Acceptée'?'':' (demande)'}</div>` : '';
   const absCls = abs? (abs.status==='Acceptée'?'is-absent':'is-absence-pending') : '';
   const offTag = (!abs && usuallyOff(agent.id, date))? '<div class="avail-tag" title="Jour d’indisponibilité habituelle déclaré par l’agent">habituellement indisponible</div>' : '';
-  return `<div class="cell shift-cell ${date===today?'is-today':''} ${holidayName(date)?'is-holiday':''} ${absCls} ${offTag?'is-usually-off':''}" ${dropAttrs}>${absTag}${offTag}${chips}${addBtn}</div>`;
+  return `<div class="cell shift-cell ${date===today?'is-today':''} ${holidayName(date)?'is-holiday':''} ${isWeekendISO(date)?'is-weekend':''} ${absCls} ${offTag?'is-usually-off':''}" ${dropAttrs}>${absTag}${offTag}${chips}${addBtn}</div>`;
 }
 
 
