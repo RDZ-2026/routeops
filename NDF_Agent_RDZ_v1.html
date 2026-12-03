@@ -243,6 +243,17 @@ main{flex:1;width:100%;max-width:1160px;margin:0 auto;padding:22px 18px calc(90p
 #toasts{position:fixed;top:70px;right:14px;z-index:9000;display:flex;flex-direction:column;gap:8px;align-items:flex-end;}
 .toast{background:var(--anth);color:#fff;padding:10px 15px;border-radius:10px;font-size:13px;box-shadow:var(--shadow-lg);max-width:340px;animation:fade .2s;}
 .toast.err{background:#991b1b;}.toast.warn{background:#92400e;}.toast.ok{background:#166534;}
+.inp.ai{background:#f5f8ff;border-color:#93b4f5;}
+.inp.ai:focus{background:#fff;}
+.inp.need{border-color:var(--orange);background:var(--orange-l);}
+.scan{margin:0 0 14px;border-radius:var(--radius-sm);padding:9px 12px;font-size:13px;line-height:1.45;border:1px solid;}
+.scan .sn{margin-top:4px;}
+.scan.loading{background:#f5f8ff;border-color:#c7d7fb;color:#1e3a8a;display:flex;align-items:center;gap:8px;}
+.scan.ok{background:var(--green-l);border-color:#bbf7d0;color:#166534;}
+.scan.warn{background:var(--yellow-l);border-color:#fde68a;color:#78350f;}
+.scan.muted{background:var(--gray-l);border-color:var(--border);color:var(--text2);}
+.spin{width:14px;height:14px;border:2px solid #c7d7fb;border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite;flex-shrink:0;}
+@keyframes spin{to{transform:rotate(360deg);}}
 .crop-help{font-size:13px;color:var(--text2);margin-bottom:10px;}
 .crop-wrap{padding:24px;overflow:hidden;background:#1a1a1a;border-radius:8px;display:flex;justify-content:center;touch-action:none;}
 .crop-stage{position:relative;touch-action:none;user-select:none;-webkit-user-select:none;flex-shrink:0;}
@@ -841,6 +852,277 @@ function cropDialog(img) {
   });
 }
 
+// ════════════════════════════════════════════════════════════════
+//  RECEIPT PARSER — turns the text read on a receipt (PDF text or OCR lines)
+//  into expense fields. Runs entirely in the browser, no external service.
+//  Rule: a value is only proposed when it is reliable; otherwise it is left empty.
+// ════════════════════════════════════════════════════════════════
+const RX_NORM = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+const RP_ZERO_DEC = ['VND', 'JPY', 'KRW', 'IDR', 'CLP', 'ISK', 'HUF', 'UGX', 'PYG', 'XOF', 'XAF'];
+const RP_MONTHS = { jan: 1, janv: 1, janvier: 1, january: 1, januar: 1, feb: 2, fev: 2, fevr: 2, fevrier: 2, february: 2, februar: 2, mar: 3, mars: 3, march: 3, marz: 3, apr: 4, avr: 4, avril: 4, april: 4, may: 5, mai: 5, jun: 6, juin: 6, june: 6, juni: 6, jul: 7, juil: 7, juillet: 7, july: 7, juli: 7, aug: 8, aou: 8, aout: 8, august: 8, sep: 9, sept: 9, septembre: 9, september: 9, oct: 10, octobre: 10, october: 10, okt: 10, oktober: 10, nov: 11, novembre: 11, november: 11, dec: 12, decembre: 12, december: 12, dez: 12, dezember: 12 };
+const RP_SWISS_VAT = [8.1, 2.6, 3.8, 7.7, 2.5, 3.7];
+const rpPad = (n) => String(n).padStart(2, '0');
+
+// Amount strings in a line, as raw tokens (masks, percentages, times and dates removed first)
+function rpTokens(line) {
+  const t = String(line)
+    .replace(/[*•xX]{2,}[\s\-*•xX]*\d{2,4}/g, ' ')        // masked card numbers ****9170
+    .replace(/\d+(?:[.,]\d+)?\s*%/g, ' ')                  // percentages
+    .replace(/\b\d{1,2}[:h]\d{2}(?::\d{2})?\b/g, ' ')      // times
+    .replace(/\d{1,4}[./-]\d{1,2}[./-]\d{2,4}/g, ' ');     // dates
+  return [...t.matchAll(/(\d{1,3}(?:[.,'’  ]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)(?!\d)/g)].map((m) => m[1].trim());
+}
+// Parses an amount token for a currency; returns null when the format does not fit that currency
+function rpAmount(tok, cur) {
+  const s = String(tok).replace(/[\s ]/g, '');
+  if (RP_ZERO_DEC.includes(cur)) {
+    if (/^\d{1,3}([.,'’]\d{3})+$/.test(s)) return Number(s.replace(/[.,'’]/g, ''));
+    if (/^\d{3,9}$/.test(s)) return Number(s);
+    return null;
+  }
+  let m = s.match(/^(\d{1,3}(?:[.,'’]\d{3})*|\d+)[.,](\d{2})$/);
+  if (m) return Number(m[1].replace(/[.,'’]/g, '') + '.' + m[2]);
+  return null;
+}
+
+const RP_CODES = ['CHF', 'EUR', 'USD', 'GBP', 'GIP', 'VND', 'AED', 'SAR', 'QAR', 'KWD', 'BHD', 'MAD', 'TRY', 'THB', 'JPY', 'CNY', 'SGD', 'HKD', 'ILS', 'EGP', 'CAD', 'AUD', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'RUB'];
+function rpCurrencyIn(s) {
+  const up = String(s);
+  for (const c of RP_CODES) if (new RegExp('(^|[^A-Z])' + c + '(?![A-Z])').test(up)) return c;
+  if (/€/.test(up)) return 'EUR';
+  if (/£/.test(up)) return 'GBP';
+  if (/₫|\d\s?đ\b|\bVNĐ/.test(up)) return 'VND';
+  if (/US\$|\$\s?\d|\d\s?\$/.test(up)) return 'USD';
+  if (/\bFr\.\s?\d|\d\s?Fr\.?\b|\bSFr/.test(up)) return 'CHF';
+  return null;
+}
+function rpCurrencyFromPlace(n) {
+  if (/vietnam|viet nam|hcmc|saigon|ho chi|hanoi|da nang|nha trang|vietcombank/.test(n)) return 'VND';
+  if (/gibraltar/.test(n)) return 'GIP';
+  if (/\b(suisse|schweiz|switzerland|svizzera|geneve|genf|zurich|lausanne|bern|berne|basel|lugano|mwst)\b|che-?\s?\d{3}/.test(n)) return 'CHF';
+  if (/\b(dubai|abu dhabi|united arab emirates|u\.a\.e)\b/.test(n)) return 'AED';
+  if (/\b(france|paris|lyon|nice|monaco|deutschland|germany|italia|espana|portugal|belgique|nederland|luxembourg)\b/.test(n)) return 'EUR';
+  if (/\b(london|united kingdom|england)\b/.test(n)) return 'GBP';
+  return null;
+}
+
+function rpDates(text) {
+  const out = [];
+  const add = (y, m, d) => { y = String(y).length === 2 ? '20' + y : String(y); if (m >= 1 && m <= 12 && d >= 1 && d <= 31) out.push(`${y}-${rpPad(m)}-${rpPad(d)}`); };
+  for (const m of text.matchAll(/(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})(?!\d)/g)) add(m[3], +m[2], +m[1]);
+  for (const m of text.matchAll(/(\d{4})-(\d{2})-(\d{2})/g)) add(m[1], +m[2], +m[3]);
+  const n = RX_NORM(text);
+  for (const m of n.matchAll(/(\d{1,2})\.?\s*([a-z]{3,9})\.?\s*['’]?\s*(\d{4}|\d{2})(?!\d)/g)) if (RP_MONTHS[m[2]]) add(m[3], RP_MONTHS[m[2]], +m[1]);
+  for (const m of n.matchAll(/\b([a-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})/g)) if (RP_MONTHS[m[1]]) add(m[3], RP_MONTHS[m[1]], +m[2]);
+  return out;
+}
+
+const RP_CAT_RULES = [
+  ['deplacement', /\b(uber|grab|bolt|lyft|careem|taxi|cab|vtc|sbb|cff|ffs|train|bahn|parking|parkhaus|fuel|essence|benzin|diesel|carburant|shell|tamoil|avia|socar|toll|peage|vignette|airline|flight|boarding|car rental|location de voiture|hertz|avis|europcar|sixt|tpg|bus|metro|ride|trajet|course)\b/g],
+  ['hebergement', /\b(hotel folio|folio|nuitee|nuitees|night|nights|check-in|check in|check-out|check out|arrival|departure|accommodation|lodging|booking\.com|airbnb|room rate|chambre)\b/g],
+  ['materiel', /\b(media ?markt|fnac|digitec|galaxus|interdiscount|decathlon|ikea|hornbach|jumbo|bauhaus|leroy merlin|quincaillerie|hardware|electronics|batterie|battery|batteries|piles|cable|chargeur|charger|outillage|tools)\b/g],
+  ['repas', /\b(restaurant|rest|cafe|coffee|bar|bistro|brasserie|pizzeria|pizza|burger|kebab|sushi|bakery|boulangerie|snack|menu|table|covers|couverts|eat-in|eat in|take ?away|dinner|lunch|breakfast|diner|dejeuner|food|tea|drink|boissons?|starbucks|mcdonald'?s?|kfc|subway|shift ?: ?(lunch|dinner|breakfast))\b/g],
+];
+function rpCategory(n) {
+  const score = {};
+  for (const [cat, rx] of RP_CAT_RULES) score[cat] = (n.match(rx) || []).length;
+  // A ride receipt mentions the trip many times; a hotel restaurant bill mentions tables/covers
+  const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] > 0 ? best[0] : null;
+}
+
+const RP_BRANDS = [['uber', 'Uber'], ['grab', 'Grab'], ['bolt', 'Bolt'], ['careem', 'Careem'], ['sbb', 'CFF'], ['cff', 'CFF'], ['easyjet', 'easyJet'], ['swiss', 'Swiss']];
+function rpMerchant(lines, n) {
+  for (const [k, v] of RP_BRANDS) if (new RegExp('\\b' + k + '\\b').test(n)) return v;
+  // Card slips: merchant name after the label
+  for (const l of lines) {
+    const m = RX_NORM(l.text).match(/(?:ten dai ly|merchant|commercant|magasin|enseigne)\s*:?\s*(.{3,})$/);
+    if (m && l.conf >= 75) { const c = rpClean(l.text.slice(l.text.length - m[1].length)); if (clean(c)) return c; }
+  }
+  const clean = (c) => !/[\]\[(){}"|<>=]/.test(c) && c.split(/\s+/).filter((w) => /^[A-Za-zÀ-ÿ]$/.test(w)).length <= 1;
+  const isPlace = (c) => !!rpCurrencyFromPlace(RX_NORM(c)) || /\b(street|road|rue|strasse|avenue|duong|district|disc|ward|quan|city)\b/i.test(c);
+  const ok = (c) => clean(c) && !isPlace(c) && c.replace(/[^A-Za-zÀ-ÿ]/g, '').length >= 4 && !/\d{3,}|street|rue|phone|tel|www|@|^(date|total)\b/i.test(c) && !RP_NOT_MERCHANT.test(RX_NORM(c));
+  const first = lines.slice(0, 6).filter((l) => l.conf >= 60).map((l) => rpClean(l.text)).filter(ok);
+  return first.find((c) => !/(airport|aeroport|flughafen|terminal|international)/i.test(c)) || first[0] || null;
+}
+const RP_NOT_MERCHANT = /(vietcom|bank|banque|visa|mastercard|receipt|recu|quittung|copy|copie|customer|client|ticket|invoice|facture|welcome|bienvenue)/;
+const rpClean = (s) => String(s).replace(/\s+(gate|store|shop|#|no\.?|n°)\b.*$/i, '').replace(/^[^A-Za-zÀ-ÿ0-9]+|[^A-Za-zÀ-ÿ0-9)]+$/g, '').replace(/\s{2,}/g, ' ').replace(/\b([A-Z])([A-Z]+)\b/g, (m, a, b) => a + b.toLowerCase()).trim().slice(0, 40);
+
+const RX_TOTAL_STRONG = /(gra[nd]{1,2}t?\s*total|total\s*(paid|ttc|due|a payer|general|chf|eur|usd|vnd|gbp)|montant\s*(total|a payer|du)|net a payer|amount\s*(due|paid)|tong cong|gesamtbetrag|totalbetrag|rechnungsbetrag|^\s*total\b|\btotal\s*:)/;
+const RX_TOTAL_WEAK = /(payment|paiement|paid|paye|credit card|carte|card|visa|mastercard|amex|apple pay|google pay|cash|especes|bar\b|betrag|summe|prix de la course)/;
+const RX_SUB = /(s[uû][bre8]\s*-?\s*tota[l1]|sous[- ]?total|zwischensumme)/;
+const RX_NOT_TOTAL = /(s[uû][bre8]\s*-?\s*tota[l1]|sous[- ]?total|zwischen|total items|change due|rendu|monnaie|tips?\b|pourboire|discount|remise|items?\s*\d)/;
+const RX_TAX = /(vat|uat|tax|tva|mwst|iva|service charge|service)/;
+
+/**
+ * @param {{lines:{text:string,conf:number}[], pdf:boolean, ctx:{currency?:string,start?:string,end?:string,today?:string}}} input
+ */
+function parseReceipt({ lines: rawLines, pdf, ctx = {} }) {
+  const lines = rawLines.map((l) => ({ text: String(l.text || '').trim(), conf: pdf ? 100 : Number(l.conf) || 0 })).filter((l) => l.text);
+  const text = lines.map((l) => l.text).join('\n');
+  const n = RX_NORM(text);
+  const r = { notes: [] };
+
+  // Currency: written next to the total, then anywhere, then the place, then the mission default
+  const totalLines = lines.filter((l) => (RX_TOTAL_STRONG.test(RX_NORM(l.text)) || RX_TOTAL_WEAK.test(RX_NORM(l.text))) && !RX_NOT_TOTAL.test(RX_NORM(l.text)));
+  r.currency = totalLines.map((l) => rpCurrencyIn(l.text)).find(Boolean) || rpCurrencyFromPlace(n) || rpCurrencyIn(text) || null;
+  const cur = r.currency || ctx.currency || 'CHF';
+
+  // Date: prefer one inside the mission dates
+  const today = ctx.today || new Date().toISOString().slice(0, 10);
+  const dates = rpDates(text).filter((d) => d >= '2020-01-01' && d <= today);
+  r.date = dates.find((d) => (!ctx.start || d >= ctx.start) && (!ctx.end || d <= ctx.end)) || dates[0] || null;
+
+  // Total: explicit total lines, kept only when corroborated (twice, by the sub-total + taxes, by a PDF or a clean OCR line)
+  const cands = [];
+  for (const l of lines) {
+    const ln = RX_NORM(l.text);
+    if (RX_NOT_TOTAL.test(ln)) continue;
+    const w = RX_TOTAL_STRONG.test(ln) ? 2 : RX_TOTAL_WEAK.test(ln) ? 1 : 0;
+    if (!w) continue;
+    const vals = rpTokens(l.text).map((t) => rpAmount(t, cur)).filter((v) => v !== null && v > 0);
+    if (vals.length) cands.push({ v: vals[vals.length - 1], w, conf: l.conf });
+  }
+  // Computed: last sub-total + every tax/service line after it (all must be readable)
+  let computed = null;
+  const subIdx = lines.map((l, i) => (RX_SUB.test(RX_NORM(l.text)) ? i : -1)).filter((i) => i >= 0).pop();
+  if (subIdx !== undefined) {
+    const sv = rpTokens(lines[subIdx].text).map((t) => rpAmount(t, cur)).filter((v) => v);
+    if (sv.length) {
+      let sum = sv[sv.length - 1], ok = true;
+      for (let i = subIdx + 1; i < lines.length; i++) {
+        const ln = RX_NORM(lines[i].text);
+        if (RX_TOTAL_STRONG.test(ln) || /invoice|facture/.test(ln)) break;
+        if (!RX_TAX.test(ln)) continue;
+        const tv = rpTokens(lines[i].text).map((t) => rpAmount(t, cur)).filter((v) => v);
+        if (!tv.length) { ok = false; break; }
+        sum += tv[tv.length - 1];
+      }
+      if (ok) computed = Math.round(sum * 100) / 100;
+    }
+  }
+  const same = (a, b) => Math.abs(a - b) < 0.005;
+  const sure = cands.filter((c) => pdf || c.conf >= 85 || cands.filter((d) => same(d.v, c.v)).length >= 2 || (computed !== null && same(c.v, computed)));
+  if (sure.length) {
+    const top = Math.max(...sure.map((c) => c.w));
+    r.total = Math.max(...sure.filter((c) => c.w === top).map((c) => c.v));
+  } else if (computed !== null && computed > 0 && !cands.some((c) => c.w === 2 && !same(c.v, computed))) {
+    r.total = computed; r.totalComputed = true; // no readable grand total: sub-total + taxes
+  } else r.total = null; // nothing reliable (an unconfirmed total may be misread by one digit)
+
+  r.category = rpCategory(n);
+  r.merchant = rpMerchant(lines, n);
+
+  // Swiss VAT only on CHF receipts; no rate written → no recoverable VAT
+  if (cur === 'CHF') {
+    const rates = [];
+    let lastVatHeader = -10;
+    for (const [i, l] of lines.entries()) {
+      const isVat = /(mwst|tva|vat|iva|mehrwertsteuer)/.test(RX_NORM(l.text));
+      if (isVat) lastVatHeader = i;
+      if (!isVat && i - lastVatHeader > 4) continue; // rate table lines under a "MWST" header
+      for (const m of l.text.matchAll(/(\d{1,2}(?:[.,]\d{1,2})?)\s*%/g)) { const v = Number(m[1].replace(',', '.')); if (RP_SWISS_VAT.includes(v)) rates.push({ v, amt: Math.max(0, ...rpTokens(l.text).map((t) => rpAmount(t, 'CHF') || 0)) }); }
+    }
+    const uniq = [...new Set(rates.map((x) => x.v))];
+    r.vat = uniq.length ? rates.sort((a, b) => b.amt - a.amt)[0].v : 0;
+    r.vatMulti = uniq.length > 1;
+  }
+  r.chargedToRoom = /(charge[ds]?\s+to\s+(the\s+)?room|room\s+charge|sur la chambre|post(ed)? to room)/.test(n);
+
+  // Short French description
+  const time = (text.match(/\b([01]?\d|2[0-3])[:h]([0-5]\d)\b/) || [])[1];
+  const meal = time === undefined ? 'Repas' : +time < 11 ? 'Petit-déjeuner' : +time < 16 ? 'Déjeuner' : +time >= 17 ? 'Dîner' : 'Repas';
+  const who = r.merchant ? ` — ${r.merchant}` : '';
+  r.description = r.category === 'repas' ? meal + who
+    : r.category === 'deplacement' ? (r.merchant && RP_BRANDS.some(([, v]) => v === r.merchant) ? `Course ${r.merchant}` : 'Transport' + who)
+    : r.category === 'hebergement' ? 'Hébergement' + who
+    : r.category === 'materiel' ? 'Matériel' + who
+    : r.merchant || null;
+  r.readable = lines.filter((l) => l.conf >= 60).length >= 3;
+  return r;
+}
+
+
+// ════════════════════════════════════════════════════════════════
+//  RECEIPT READING — done on the phone: PDF text (pdf.js) or OCR of the photo (Tesseract.js).
+//  Free, no API key, nothing sent to an outside service. Libraries load on first use.
+// ════════════════════════════════════════════════════════════════
+const PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+const TESS_OPTS = { workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1' };
+const _scripts = {};
+const loadScript = (src) => _scripts[src] || (_scripts[src] = new Promise((res, rej) => {
+  const el = document.createElement('script'); el.src = src; el.async = true;
+  el.onload = res; el.onerror = () => { delete _scripts[src]; rej(new Error('script ' + src)); };
+  document.head.appendChild(el);
+}));
+let _ocr = null, _ocrIdle = null;
+async function ocrWorker() {
+  clearTimeout(_ocrIdle);
+  if (!_ocr) _ocr = (async () => { await loadScript(TESS_URL); return window.Tesseract.createWorker(['eng', 'fra'], 1, TESS_OPTS); })().catch((e) => { _ocr = null; throw e; });
+  return _ocr;
+}
+// Frees the OCR engine (memory on phones) 2 minutes after the last reading
+const ocrRelease = () => { clearTimeout(_ocrIdle); _ocrIdle = setTimeout(async () => { const w = _ocr; _ocr = null; if (w) (await w.catch(() => null))?.terminate(); }, 120000); };
+async function ocrLines(image, psm) {
+  const w = await ocrWorker();
+  await w.setParameters({ tessedit_pageseg_mode: psm });
+  const { data } = await w.recognize(image, {}, { blocks: true });
+  const out = [];
+  for (const b of data.blocks || []) for (const p of b.paragraphs) for (const l of p.lines) out.push({ text: l.text.trim(), conf: l.confidence });
+  return out;
+}
+// Groups PDF text items into lines (same approach as Factu_RDZ)
+function pdfPageLines(items) {
+  const rows = [];
+  for (const it of items) { if (!it.str.trim()) continue; const y = Math.round(it.transform[5]); let r = rows.find((x) => Math.abs(x.y - y) <= 3); if (!r) rows.push(r = { y, items: [] }); r.items.push(it); }
+  rows.sort((a, b) => b.y - a.y);
+  return rows.map((r) => r.items.sort((a, b) => a.transform[4] - b.transform[4]).map((i) => i.str).join(' ').replace(/\s+/g, ' ').trim());
+}
+// Returns { lines, pdf } — PDF text when the PDF has a text layer, otherwise OCR of the image / first page
+async function receiptText(file) {
+  if (file.type === 'application/pdf') {
+    await loadScript(PDFJS_URL);
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+    const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.blob.arrayBuffer()) }).promise;
+    let lines = [];
+    for (let i = 1; i <= Math.min(pdf.numPages, 3); i++) lines = lines.concat(pdfPageLines((await (await pdf.getPage(i)).getTextContent()).items));
+    if (lines.join('').length > 30) return { lines: lines.map((text) => ({ text, conf: 100 })), pdf: true };
+    // Scanned PDF: render the first page and read it like a photo
+    const page = await pdf.getPage(1); const vp = page.getViewport({ scale: 2 });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    return { image: c, pdf: false };
+  }
+  return { image: file.blob, pdf: false };
+}
+// Same contract as before: returns the fields read on the receipt, or throws an Error with .code
+async function scanReceipt(file, mission) {
+  const ctx = { currency: mission.default_currency, start: mission.start_date, end: mission.end_date, today: todayISO() };
+  const shape = (r) => ({
+    date: r.date, currency: r.currency, total: r.total, category: r.category, merchant: r.merchant, description: r.description,
+    vat_rate: r.vat ?? null, multiple_vat_rates: !!r.vatMulti, charged_to_room: !!r.chargedToRoom,
+    confidence: r.total == null && !r.readable ? 'low' : 'high', computed: !!r.totalComputed,
+  });
+  try {
+    const src = await receiptText(file);
+    if (src.lines) return shape(parseReceipt({ lines: src.lines, pdf: true, ctx }));
+    const first = parseReceipt({ lines: await ocrLines(src.image, '3'), pdf: false, ctx });
+    if (first.total != null) return shape(first);
+    // Second reading with another layout mode: only its total is taken, the rest of the first reading stays
+    const second = parseReceipt({ lines: await ocrLines(src.image, '4'), pdf: false, ctx });
+    if (second.total != null && (!first.currency || !second.currency || first.currency === second.currency)) {
+      first.total = second.total; first.totalComputed = second.totalComputed; first.currency = first.currency || second.currency;
+    }
+    for (const k of ['date', 'merchant', 'category']) if (!first[k] && second[k]) first[k] = second[k];
+    if (!first.merchant && second.merchant) first.description = second.description;
+    return shape(first);
+  } catch (e) {
+    const err = new Error(e.message || String(e)); err.code = navigator.onLine ? 'engine' : 'offline'; throw err;
+  } finally { ocrRelease(); }
+}
+
 // Returns {blob,type,ext}, or null if the agent cancelled the crop screen
 async function processFile(file) {
   if (!file) return null;
@@ -1299,12 +1581,14 @@ function expenseModal(m, x) {
     removeReceipt: false,
     previewUrl: null,
     srcImage: null,       // original photo, kept so the agent can re-crop
+    touched: new Set(isNew ? [] : ['date', 'cur', 'loc', 'cat', 'desc', 'vat']), // fields set by the person
+    scan: null, scanReq: 0, // receipt reading: {state, data, pending}
   };
   const agentSel = admin
     ? `<div class="field"><label for="x-user">Agent</label><select class="inp" id="x-user">${members.map((u) => `<option value="${u}" ${u === x.agent_id ? 'selected' : ''}>${esc(userName(u))}</option>`).join('')}</select></div>` : '';
   const md = openModal({
     title: isNew ? `Nouvelle ${XP}` : XPc,
-    body: `${agentSel}
+    body: `<div class="scan" id="x-scan" hidden></div>${agentSel}
       <div class="field"><span class="flabel">Type de frais</span><div class="seg" id="x-cat">${CATS.map((c) => `<button type="button" data-cat="${c.id}" class="${st.cat === c.id ? 'on' : ''}"><span class="ic">${c.icon}</span>${c.short}</button>`).join('')}</div></div>
       <div class="row2"><div class="field"><label for="x-date">Date</label><input class="inp" type="date" id="x-date" value="${esc(x.expense_date)}"><div class="warnline" id="x-datewarn"></div></div>
         <div class="field"><label for="x-cur">Devise</label><input class="inp mono" id="x-cur" list="xcurlist" maxlength="3" value="${esc(x.currency)}" style="text-transform:uppercase;"></div></div>
@@ -1390,11 +1674,12 @@ function expenseModal(m, x) {
           st.file = p; st.removeReceipt = false; st.srcImage = st.srcImage || src;
           st.previewUrl = URL.createObjectURL(p.blob);
           renderReceipt();
+          runScan(p);
         } catch (e) { toast(e.message, 'err'); }
       };
       q('#x-rm').onclick = () => { if (st.file) { st.file = null; if (st.previewUrl) URL.revokeObjectURL(st.previewUrl); st.previewUrl = null; } else st.removeReceipt = true; renderReceipt(); };
     } else {
-      box.innerHTML = `<div class="drop"><p>Photographiez le ticket en entier, bien à plat et lisible.</p><div class="btns"><button type="button" class="btn dark" id="x-retake">📷 Prendre en photo le ticket</button><button type="button" class="btn" id="x-choose">Choisir un fichier</button></div></div>`;
+      box.innerHTML = `<div class="drop"><p>Photographiez le ticket en entier, bien à plat et lisible : les champs se remplissent tout seuls.</p><div class="btns"><button type="button" class="btn dark" id="x-retake">📷 Prendre en photo le ticket</button><button type="button" class="btn" id="x-choose">Choisir un fichier</button></div></div>`;
     }
     q('#x-retake').onclick = () => q('#x-cam').click();
     q('#x-choose').onclick = () => q('#x-file').click();
@@ -1412,12 +1697,13 @@ function expenseModal(m, x) {
       st.srcImage = p.type === 'application/pdf' ? null : f;
       st.previewUrl = p.type === 'application/pdf' ? null : URL.createObjectURL(p.blob);
       renderReceipt();
+      runScan(p);
     } catch (e) { toast(e.message, 'err'); }
   };
   q('#x-cam').onchange = () => onFile(q('#x-cam'));
   q('#x-file').onchange = () => onFile(q('#x-file'));
 
-  el.querySelectorAll('#x-cat [data-cat]').forEach((b) => b.onclick = () => { st.cat = b.dataset.cat; if (!st.vatTouched) st.vat = catOf(st.cat).vat; refresh(); });
+  el.querySelectorAll('#x-cat [data-cat]').forEach((b) => b.onclick = () => { st.cat = b.dataset.cat; st.touched.add('cat'); if (!st.vatTouched) st.vat = catOf(st.cat).vat; refresh(); });
   el.querySelectorAll('#x-vats [data-vat]').forEach((b) => b.onclick = () => {
     st.vatTouched = true;
     if (b.dataset.vat === 'other') { st.otherMode = true; if (VAT_RATES.includes(Number(st.vat))) st.vat = NaN; refresh(); q('#x-vatother').focus(); }
@@ -1428,6 +1714,7 @@ function expenseModal(m, x) {
     if (!st.chfAuto || cur() === 'CHF' || !st.fx || !st.fx.rate) return;
     const loc = num(q('#x-loc').value, cur());
     q('#x-chf').value = loc > 0 ? round2(loc * st.fx.rate).toFixed(2) : '';
+    q('#x-chf').classList.toggle('ai', q('#x-loc').classList.contains('ai') && loc > 0);
   };
   const updateFx = async () => {
     const c = cur(), date = q('#x-date').value;
@@ -1439,14 +1726,102 @@ function expenseModal(m, x) {
     st.fx = res; st.fxLoading = false;
     applyAuto(); refresh();
   };
+  // ── Receipt reading: prefill the fields the person has not typed in
+  const markTouched = (k, sel) => { st.touched.add(k); if (sel) q(sel).classList.remove('ai'); };
+  q('#x-date').addEventListener('input', () => markTouched('date', '#x-date'));
+  q('#x-cur').addEventListener('input', () => markTouched('cur', '#x-cur'));
+  q('#x-loc').addEventListener('input', () => { markTouched('loc', '#x-loc'); q('#x-loc').classList.remove('need'); });
+  q('#x-desc').addEventListener('input', () => markTouched('desc', '#x-desc'));
+  const fmtInput = (v, c) => (ZERO_DECIMALS.includes(c) ? String(Math.round(v)) : Number(v).toFixed(2));
+  const CAT_IDS = CATS.map((c) => c.id);
+  // Turns the raw reading into values the form accepts (anything implausible is dropped)
+  function cleanScan(d) {
+    const out = {};
+    if (typeof d.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.date >= '2020-01-01' && d.date <= shiftDate(todayISO(), 1)) out.date = d.date;
+    const c = String(d.currency || '').trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(c)) out.cur = c;
+    if (typeof d.total === 'number' && isFinite(d.total) && d.total > 0) out.loc = d.total;
+    if (CAT_IDS.includes(d.category)) out.cat = d.category;
+    if (typeof d.description === 'string' && d.description.trim()) out.desc = d.description.trim().slice(0, 80);
+    const c2 = out.cur || cur();
+    // Swiss VAT is only recoverable when the receipt states it: no rate read on a CHF receipt → no VAT
+    if (c2 === 'CHF') out.vat = typeof d.vat_rate === 'number' && d.vat_rate > 0 && d.vat_rate < 30 ? round2(d.vat_rate) : 0;
+    return out;
+  }
+  // Writes the values into the form; force=true also replaces what the person typed
+  function applyScan(vals, force) {
+    const can = (k) => force || !st.touched.has(k);
+    const applied = [], skipped = [];
+    const put = (k, fn) => { if (!(k in vals)) return; if (can(k)) { fn(vals[k]); applied.push(k); } else skipped.push(k); };
+    put('cur', (v) => { q('#x-cur').value = v; q('#x-cur').classList.add('ai'); });
+    put('date', (v) => { q('#x-date').value = v; q('#x-date').classList.add('ai'); });
+    put('loc', (v) => { q('#x-loc').value = fmtInput(v, cur()); q('#x-loc').classList.add('ai'); st.chfAuto = true; });
+    put('cat', (v) => { st.cat = v; if (!st.vatTouched) st.vat = catOf(v).vat; });
+    put('desc', (v) => { q('#x-desc').value = v; q('#x-desc').classList.add('ai'); });
+    if ('vat' in vals && cur() === 'CHF') {
+      if (force || !st.vatTouched) { st.vat = vals.vat; st.otherMode = !VAT_RATES.includes(vals.vat); applied.push('vat'); } else skipped.push('vat');
+    }
+    if (force) applied.forEach((k) => st.touched.delete(k));
+    refresh(); updateFx();
+    return { applied, skipped };
+  }
+  const SCAN_LABELS = { date: 'date', cur: 'devise', loc: 'montant', cat: 'type', desc: 'description', vat: 'TVA' };
+  function renderScan() {
+    const box = q('#x-scan');
+    const sc = st.scan;
+    if (!sc) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    if (sc.state === 'loading') { box.className = 'scan loading'; box.innerHTML = `<span class="spin"></span>Lecture du ticket…${sc.slow ? ' La première lecture télécharge l\'outil de lecture, quelques secondes.' : ''}`; return; }
+    if (sc.state === 'error') {
+      box.className = 'scan muted';
+      box.textContent = sc.code === 'offline' ? 'Hors ligne : lecture du ticket indisponible, saisissez les champs.' : 'Lecture du ticket impossible : saisissez les champs.';
+      return;
+    }
+    const d = sc.raw, notes = [];
+    if (!('loc' in sc.vals)) notes.push('<b>Montant non lu</b> sur le ticket : saisissez-le.');
+    else if (d.computed) notes.push('Montant calculé (sous-total + taxes) : vérifiez-le sur le ticket.');
+    if (d.confidence === 'low') notes.push('Ticket peu lisible : vérifiez toutes les valeurs.');
+    if (d.multiple_vat_rates) notes.push('Plusieurs taux de TVA sur le ticket : vérifiez le taux retenu.');
+    if (d.charged_to_room) notes.push('Addition mise sur la chambre d\'hôtel : vérifiez qu\'elle n\'est pas aussi sur la facture de l\'hôtel.');
+    const pending = sc.pending.filter((k) => k in sc.vals);
+    box.className = 'scan ' + (notes.length ? 'warn' : 'ok');
+    box.innerHTML = `<div>${sc.applied.length ? `✨ Rempli depuis le ticket${d.merchant ? ` (${esc(d.merchant)})` : ''} : vérifiez avant d'enregistrer.` : '✨ Ticket lu.'}</div>`
+      + notes.map((n) => `<div class="sn">${n}</div>`).join('')
+      + (pending.length ? `<div class="sn">Valeurs lues différentes de votre saisie (${pending.map((k) => SCAN_LABELS[k]).join(', ')}). <button type="button" class="linkbtn" data-scanapply>Utiliser les valeurs du ticket</button></div>` : '');
+    const ab = box.querySelector('[data-scanapply]');
+    if (ab) ab.onclick = () => { const r = applyScan(sc.vals, true); sc.applied = [...new Set([...sc.applied, ...r.applied])]; sc.pending = []; renderScan(); };
+  }
+  async function runScan(file) {
+    const req = ++st.scanReq;
+    st.scan = { state: 'loading' }; renderScan();
+    const slowTimer = setTimeout(() => { if (req === st.scanReq && st.scan && st.scan.state === 'loading') { st.scan.slow = true; renderScan(); } }, 4000);
+    q('.mb').scrollTo({ top: 0, behavior: 'smooth' }); // show the fields filling in
+    try {
+      const raw = await scanReceipt(file, m);
+      if (req !== st.scanReq || !el.isConnected) return;
+      const vals = cleanScan(raw);
+      const r = applyScan(vals, false);
+      // A value the person typed that matches the reading is not a conflict
+      const same = (k) => (k === 'loc' ? Math.abs(num(q('#x-loc').value, cur()) - vals.loc) < 0.005 : k === 'cat' ? st.cat === vals.cat : k === 'vat' ? Number(st.vat) === vals.vat : (q({ date: '#x-date', cur: '#x-cur', desc: '#x-desc' }[k]).value.trim().toUpperCase() === String(vals[k]).toUpperCase()));
+      st.scan = { state: 'done', raw, vals, applied: r.applied, pending: r.skipped.filter((k) => !same(k)) };
+      if (!('loc' in vals) && !q('#x-loc').value.trim()) q('#x-loc').classList.add('need');
+    } catch (e) {
+      if (req !== st.scanReq || !el.isConnected) return;
+      console.warn('scan', e.code, e.message);
+      st.scan = { state: 'error', code: e.code };
+    }
+    clearTimeout(slowTimer);
+    renderScan();
+  }
+
   q('#x-loc').addEventListener('input', () => { applyAuto(); refresh(); });
-  q('#x-chf').addEventListener('input', () => { st.chfAuto = false; refresh(); });
+  q('#x-chf').addEventListener('input', () => { st.chfAuto = false; q('#x-chf').classList.remove('ai'); refresh(); });
   ['#x-cur', '#x-date'].forEach((s) => ['input', 'change'].forEach((ev) => q(s).addEventListener(ev, () => { refresh(); updateFx(); })));
   q('#x-rate').addEventListener('click', (e) => { if (e.target.closest('[data-fxauto]')) { st.chfAuto = true; applyAuto(); refresh(); } });
   updateFx();
   refresh();
   renderReceipt();
-  const cleanup = () => { if (st.previewUrl) URL.revokeObjectURL(st.previewUrl); };
+  const cleanup = () => { st.scanReq++; if (st.previewUrl) URL.revokeObjectURL(st.previewUrl); };
   el.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', cleanup));
 
   q('#x-save').onclick = async () => {
