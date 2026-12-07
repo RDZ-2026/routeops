@@ -4323,7 +4323,7 @@ async function readBexioFiles(files) {
     if (seen.has(r.numero)) r.errors.push('en double dans la sélection'); seen.add(r.numero);
     const seq = r.numero.length > 6 ? +r.numero.slice(0, -6) : null, yr = r.numero.slice(-6, -2);
     const clash = !r.existing && seq && factures().find(d => d.seq === seq && String(d.numero).slice(-6, -2) === yr && d.statut !== 'brouillon');
-    if (clash) r.errors.push(`le numéro ${seq} de ${yr} est déjà utilisé par la facture ${clash.numero}`);
+    if (clash) { r.clashMsg = `le numéro ${seq} de ${yr} est déjà utilisé par la facture ${clash.numero}`; r.errors.push(r.clashMsg); }
     if (!r.existing && r.reference && factures().some(d => compactRef(d.reference) === compactRef(r.reference))) r.errors.push('référence QR déjà utilisée par une autre facture');
     r.match = matchClient(r.client);
   });
@@ -4332,7 +4332,9 @@ async function readBexioFiles(files) {
 function renderBexioPreview() {
   const ok = bexioBatch.filter(r => r.numero && !r.existing && !r.errors.length);
   const rows = bexioBatch.map((r, i) => {
-    const st = r.existing ? badge('Déjà présente', 'b-gray') : r.errors.length ? `${badge('À vérifier', 'b-red')}<div class="sub" style="white-space:normal">${esc(r.errors.join(' · '))}</div>` : (r.warnings && r.warnings.length ? `${badge('Prête', 'b-green')}<div class="sub" style="white-space:normal;color:var(--orange)">${esc(r.warnings.join(' · '))}</div>` : badge('Prête', 'b-green'));
+    const onlyClash = r.clashMsg && r.errors.length === 1 && r.errors[0] === r.clashMsg && r.lignes && r.lignes.length;
+    const clashBtns = onlyClash ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn btn-dark btn-sm" onclick="bexioToDraft(${i})" title="Recommandé si la facture n'a pas encore été envoyée au client">Recréer avec un nouveau numéro</button><button class="btn btn-ghost btn-sm" onclick="bexioForce(${i})" title="Si la facture a déjà été envoyée au client avec ce numéro">Importer avec ce numéro</button></div>` : '';
+    const st = r.existing ? badge('Déjà présente', 'b-gray') : r.errors.length ? `${badge('À vérifier', 'b-red')}<div class="sub" style="white-space:normal">${esc(r.errors.join(' · '))}</div>${clashBtns}` : r.force ? `${badge('Prête', 'b-green')}<div class="sub" style="white-space:normal;color:var(--orange)">numéro ${esc(r.numero)} conservé tel quel (séquence en double acceptée)</div>` : (r.warnings && r.warnings.length ? `${badge('Prête', 'b-green')}<div class="sub" style="white-space:normal;color:var(--orange)">${esc(r.warnings.join(' · '))}</div>` : badge('Prête', 'b-green'));
     const cl = r.client ? (r.match ? esc(r.match.nom) : `${esc(r.client.nom)} <span class="badge b-blue">nouveau client</span>`) : '—';
     const pay = (r.payments || []).reduce((a, p) => a + p.amount, 0);
     return `<tr><td>${r.numero && !r.existing && !r.errors.length ? `<input type="checkbox" class="bx-cb" data-i="${i}" checked aria-label="Importer">` : ''}</td><td class="mono">${esc(r.numero || '?')}</td><td>${r.date_doc ? fmtDate(r.date_doc) : ''}</td><td>${cl}</td><td>${esc(r.titre || '')}</td><td class="num">${r.total_ttc != null ? fmtAmt(r.total_ttc) : ''}</td><td class="num">${pay ? fmtAmt(pay) : ''}</td><td>${st}</td></tr>`;
@@ -4347,6 +4349,33 @@ async function splitPdf(bytes, pages) {
   const out = await window.PDFLib.PDFDocument.create();
   (await out.copyPages(src, pages)).forEach(p => out.addPage(p));
   return new Blob([await out.save()], { type: 'application/pdf' });
+}
+// Numéro Bexio dont la séquence est déjà prise : importer tel quel (facture déjà envoyée)…
+function bexioForce(i) {
+  const r = bexioBatch[i];
+  if (!confirm(`Importer la facture ${r.numero} avec ce numéro ?\n\nÀ faire seulement si elle a déjà été envoyée au client : la séquence ${r.numero.slice(0, -6)} existera alors deux fois en ${r.numero.slice(-6, -2)}. Le compteur automatique ne change pas.`)) return;
+  r.force = true; r.errors = r.errors.filter(e => e !== r.clashMsg); renderBexioPreview();
+}
+// … ou la recréer dans Factu_RDZ en brouillon, avec le prochain numéro automatique (facture pas encore envoyée)
+async function bexioToDraft(i) {
+  const r = bexioBatch[i];
+  let cl = r.match;
+  if (!cl) {
+    cl = saveRow('fac_clients', { id: uuid(), nom: r.client.nom, nom_court: null, complement: r.client.complement, rue: r.client.rue, numero_rue: r.client.numero_rue, npa: r.client.npa, ville: r.client.ville, pays: r.client.pays, notes: 'Créé depuis une facture Bexio' });
+    try { await pushDirty(); } catch (_) {}
+  }
+  const t0 = todayISO();
+  const days = num(cl.delai_pmt) || num(settings.payment_days) || 30;
+  const main = (r.total_breakdown || []).slice().sort((a, b) => num(b.base) - num(a.base))[0];
+  closeModal('m-gen');
+  editDoc = { id: uuid(), kind: 'facture', statut: 'brouillon', client_id: cl.id, titre: r.titre || '', date_doc: t0, date_echeance: addDays(t0, days),
+    periode_debut: r.periode_debut || null, periode_fin: r.periode_fin || null, site: cl.nom_court || null, devise: r.devise || 'CHF', taux: null,
+    lignes: r.lignes.map(l => ({ ...l, id: uuid() })), tva_code: main ? main.code : 'N81', tva_rate: main ? num(main.rate) : 8.1,
+    notes_internes: `Recréée depuis la facture Bexio ${r.numero} (numéro déjà utilisé)`, legacy: false, created_by: userEmail(), _new: true };
+  renderDocModal(); openModal('m-doc');
+  const t = computeTotals(editDoc.lignes, editDoc.tva_code);
+  const diff = round2(t.ttc - num(r.total_ttc));
+  toast(Math.abs(diff) > 0.009 ? `Brouillon créé : le total recalculé (${fmtAmt(t.ttc)}) diffère de Bexio (${fmtAmt(r.total_ttc)}) — vérifiez les taux de TVA des lignes` : `Brouillon créé à partir de ${r.numero} : vérifiez puis cliquez sur « Émettre la facture »`, Math.abs(diff) > 0.009 ? 'err' : 'ok');
 }
 async function importBexioBatch() {
   const picks = [...document.querySelectorAll('.bx-cb:checked')].map(c => bexioBatch[+c.dataset.i]);
@@ -4367,7 +4396,7 @@ async function importBexioBatch() {
   for (const r of picks) {
     $('bx-progress').textContent = `Import ${done + fails.length + 1}/${picks.length}…`;
     try {
-      const res = await rpc('fac_import_bexio', { p_doc: {
+      const res = await rpc('fac_import_bexio', { p_force: !!r.force, p_doc: {
         numero: r.numero, client_id: r.match.id, titre: r.titre, date_doc: r.date_doc, date_echeance: r.date_echeance,
         periode_debut: r.periode_debut || null, periode_fin: r.periode_fin || null, lignes: r.lignes,
         total_ht: r.total_ht, total_tva: r.total_tva, total_ttc: r.total_ttc, total_breakdown: r.total_breakdown, reference: r.reference,
