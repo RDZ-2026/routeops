@@ -1,3 +1,4 @@
+<!-- RDZ · Planning_RDZ · v11 · 2026-12-07 · base v10 + poser un congé payé / une indisponibilité directement depuis la grille (1 ou plusieurs jours, accepté d’office, reliquat décompté en premier) -->
 <!-- RDZ · Planning_RDZ · v10 · 2026-12-03 · base v9 + nouveau design de la grille planning (couleurs, lisibilité) · la page ne bouge plus après création/modification d’un service -->
 <!-- RDZ · Planning_RDZ · v9 · 2026-11-19 · base v8 + congés payés comptés en heures (totaux planning, compteur d’heures, export paie) · correctif fmtHours -->
 <!-- RDZ · Planning_RDZ · v6 · 2026-10-14 · base v5 + statut « Sous-traitant » (agents hors base RH : planifiables, exclus de la paie et du compteur d’heures) -->
@@ -476,6 +477,42 @@ body{background:#f3f6fa;}
 
 /* Mode mois : plus compact */
 @media(max-width:880px){ .plan-toolbar{padding:8px;} .dh-num{font-size:16px;} }
+</style>
+
+<style id="rdz-planning-v11">
+/* v11 — saisie de congé depuis la grille */
+.pl-tabs{display:flex;gap:4px;background:#eef2f7;border-radius:11px;padding:4px;margin:-4px 0 16px;}
+.pl-tab{flex:1;border:none;background:transparent;border-radius:8px;padding:8px 10px;font-weight:650;font-size:13px;color:#475569;cursor:pointer;}
+.pl-tab:hover{background:rgba(255,255,255,.7);color:#0f172a;}
+.pl-tab.active{background:#fff;color:var(--red);box-shadow:0 1px 4px rgba(15,23,42,.14);cursor:default;}
+.pl-choice{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.pl-choice label{display:flex;flex-direction:column;gap:2px;border:1.5px solid var(--line2,#dbe3ec);border-radius:11px;padding:10px 12px;cursor:pointer;position:relative;transition:all .15s;background:#fff;}
+.pl-choice label:hover{border-color:#b8c4d3;}
+.pl-choice label.on{border-color:var(--red);background:#fff6f6;box-shadow:0 0 0 3px rgba(215,25,32,.08);}
+.pl-choice input{position:absolute;opacity:0;pointer-events:none;}
+.pl-choice b{font-size:13px;color:#0f172a;}
+.pl-choice span{font-size:11.5px;color:#64748b;}
+.pl-seg{display:inline-flex;}
+.pl-seg .btn{background:transparent;}
+.pl-fs{border:none;margin:0;padding:0;min-width:0;}
+.pl-fs[disabled] .pl-choice label,.pl-fs[disabled] .finp,.pl-fs[disabled] .fsel{opacity:.75;cursor:default;}
+.pl-preview{margin-top:14px;display:flex;flex-direction:column;gap:7px;}
+.pl-preview:empty{display:none;}
+.pl-big{background:#f8fafc;border:1px solid #e8edf3;border-radius:11px;padding:10px 12px;font-size:13px;color:#334155;}
+.pl-big b{color:#0f172a;font-size:14px;}
+.pl-split{display:grid;grid-template-columns:12px auto auto 1fr;align-items:center;gap:8px;font-size:12.5px;padding:2px 4px;}
+.pl-split b{font-size:13px;color:#0f172a;}
+.pl-split em{font-style:normal;color:#64748b;font-size:11.5px;text-align:right;}
+.pl-dot{width:10px;height:10px;border-radius:3px;}
+.pl-dot.c{background:#f59e0b;} .pl-dot.a{background:#10b981;}
+.pl-line{font-size:12px;border-radius:9px;padding:7px 10px;}
+.pl-line.muted{color:#64748b;padding:2px 4px;}
+.pl-line.warn{background:#fffbeb;color:#92400e;border:1px solid #fde68a;}
+.pl-line.bad{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;}
+.pl-ask{background:#fffbeb;color:#92400e;border:1px solid #fde68a;border-radius:10px;padding:8px 12px;font-size:12.5px;font-weight:600;margin-bottom:12px;}
+.abs-tag.is-click{cursor:pointer;transition:box-shadow .15s;}
+.abs-tag.is-click:hover{box-shadow:0 2px 8px rgba(185,28,28,.18);}
+@media(max-width:560px){ .pl-choice{grid-template-columns:1fr;} }
 </style>
 
 </head>
@@ -1014,6 +1051,33 @@ async function apiAction(action, params){
       case 'editAbsence': await rpc('rdz_planning_edit_absence', { p_id: params.id, p_kind: params.kind||null, p_from: params.from, p_to: params.to, p_reason: params.reason||'' }); break;
       case 'deleteAbsence': await rpc('rdz_planning_delete_absence', { p_id: params.id, p_confirm: !!params.confirm }); break;
       case 'approveAbsence': await rpc('rdz_planning_approve_absence', { p_id: params.id, p_accept: !!params.accept }); break;
+      // v11 — Congé posé par la direction / le planning depuis la grille : on réutilise
+      // exactement les mêmes fonctions que le circuit « demande → acceptation » (journal,
+      // notification et application agent inchangés), puis on l'accepte d'office.
+      case 'placeLeave': {
+        const known = new Set((STATE.absences||[]).map(x=>String(x.id)));
+        const r = await rpc('rdz_planning_request_absence', { p_agent: params.agent, p_kind: params.kind, p_from: params.from, p_to: params.to, p_reason: params.reason||'' });
+        let id = r && (typeof r==='object'? (r.id || (r.absence && r.absence.id)) : r);
+        let status = r && typeof r==='object'? r.status : null;
+        if(!id || typeof id==='object'){
+          const rows = await restSelect('rdz_planning_absences', 'select=id,status&agent_id=eq.'+encodeURIComponent(params.agent)+'&from_date=eq.'+params.from+'&to_date=eq.'+params.to+'&kind=eq.'+params.kind);
+          const fresh = (rows||[]).find(x=>!known.has(String(x.id))) || (rows||[])[0];
+          if(fresh){ id = fresh.id; status = fresh.status; }
+        }
+        if(!id) throw new Error('Congé créé, mais introuvable pour l’accepter : acceptez-le dans « Heures & présences ».');
+        if(status!=='Acceptée') await rpc('rdz_planning_approve_absence', { p_id: id, p_accept: true });
+        LEAVE_BAL = null;
+        break;
+      }
+      case 'editLeave': {
+        await rpc('rdz_planning_edit_absence', { p_id: params.id, p_kind: params.kind||null, p_from: params.from, p_to: params.to, p_reason: params.reason||'' });
+        if(params.keepAccepted){
+          const rows = await restSelect('rdz_planning_absences', 'select=id,status&id=eq.'+encodeURIComponent(params.id));
+          if(rows[0] && rows[0].status!=='Acceptée') await rpc('rdz_planning_approve_absence', { p_id: params.id, p_accept: true });
+        }
+        LEAVE_BAL = null;
+        break;
+      }
 
       case 'saveLeaveAccount':
         // `opening` stays the TOTAL available (annual + carry-over); the carry-over part
@@ -2952,7 +3016,7 @@ function renderAgentPlanningCell(agent, date, today, canManage){
   const dropAttrs = canManage && !SELECT_MODE? `ondragover="handleCellDragOver(event)" ondragleave="handleCellDragLeave(event)" ondrop="handleCellDrop(event,{agent:'${jsStr(agent.id)}',date:'${date}'})"` : '';
   const abs = agentAbsenceOn(agent.id, date);
   const absHours = abs? paidLeaveHoursOn(abs, date) : null;
-  const absTag = abs? `<div class="abs-tag ${abs.status==='Acceptée'?'':'pending'}" title="${esc(absenceKindLabel(abs.kind))} — ${esc(abs.status)}${absHours!=null? ' — '+fmtLeaveHours(absHours)+' payées' : ''}">${abs.status==='Acceptée'?'⛔':'⏳'} ${esc(absenceKindLabel(abs.kind))}${absHours!=null? ' · '+fmtLeaveHours(absHours) : ''}${abs.status==='Acceptée'?'':' (demande)'}</div>` : '';
+  const absTag = abs? `<div class="abs-tag ${abs.status==='Acceptée'?'':'pending'} ${canManage&&!SELECT_MODE?'is-click':''}" ${canManage&&!SELECT_MODE? `onclick="event.stopPropagation();openPlanningLeaveModal('${jsStr(agent.id)}','${date}','${jsStr(abs.id)}')"` : ''} title="${esc(absenceKindLabel(abs.kind))} — ${esc(abs.status)}${absHours!=null? ' — '+fmtLeaveHours(absHours)+' payées' : ''}">${abs.status==='Acceptée'?'⛔':'⏳'} ${esc(absenceKindLabel(abs.kind))}${absHours!=null? ' · '+fmtLeaveHours(absHours) : ''}${abs.status==='Acceptée'?'':' (demande)'}</div>` : '';
   const absCls = abs? (abs.status==='Acceptée'?'is-absent':'is-absence-pending') : '';
   const offTag = (!abs && usuallyOff(agent.id, date))? '<div class="avail-tag" title="Jour d’indisponibilité habituelle déclaré par l’agent">habituellement indisponible</div>' : '';
   return `<div class="cell shift-cell ${date===today?'is-today':''} ${holidayName(date)?'is-holiday':''} ${isWeekendISO(date)?'is-weekend':''} ${absCls} ${offTag?'is-usually-off':''}" ${dropAttrs}>${absTag}${offTag}${chips}${addBtn}</div>`;
@@ -3181,7 +3245,9 @@ function openShiftModal(id, prefill){
     <button class="btn btn-ghost" onclick="closeModal()">Annuler</button>
     ${canManage? `<button class="btn btn-primary" onclick="saveShiftForm('${s?s.id+"|"+s.version:''}')">Enregistrer</button>` : ''}
   `;
-  openModal('shift-modal', s? 'Service' : 'Nouveau service', body, actions);
+  const leaveTabs = (!s && canManage && prefill && prefill.agent)
+    ? `<div class="pl-tabs"><button type="button" class="pl-tab active">🕐 Service</button><button type="button" class="pl-tab" onclick="openPlanningLeaveModal('${jsStr(prefill.agent)}','${prefill.date||todayISO()}')">🌴 Congé / indisponibilité</button></div>` : '';
+  openModal('shift-modal', s? 'Service' : 'Nouveau service', leaveTabs + body, actions);
   SHIFT_ASSIST_EXCLUDE = s? s.id : null;
   SHIFT_ASSIST_OPEN = !!(canManage && s && !s.agent);   // service sans agent : suggestions ouvertes d'emblée
   refreshShiftAssist();
@@ -3465,6 +3531,152 @@ async function deleteAbsence(id, status){
   if(!confirm(confirmNeeded? 'Cette demande a déjà été traitée. La supprimer quand même ?' : 'Supprimer cette demande ?')) return;
   const ok = await apiAction('deleteAbsence', { id, confirm: confirmNeeded||undefined });
   if(ok) toast('Demande supprimée');
+}
+// ── v11 · CONGÉ / INDISPONIBILITÉ DEPUIS LA GRILLE ─────────────
+// Ouvert depuis le « + » d'une case agent (onglet « Congé / indisponibilité ») ou en
+// cliquant sur un congé déjà affiché. Un congé posé ici est ACCEPTÉ d'office.
+// Décompte (identique au solde vu par l'agent, calculé côté base) : jours ouvrés lun.–ven.,
+// imputés d'abord sur le reliquat de l'année précédente si le congé commence avant sa date
+// limite, puis sur le droit de l'année. Le compte utilisé est celui de l'année de début.
+let PLV = null;
+function openPlanningLeaveModal(agentId, date, absId){
+  const a = absId? (STATE.absences||[]).find(x=>String(x.id)===String(absId)) : null;
+  const agents = sortAgentsByNom(STATE.agents.filter(x=>!x.deletedAt));
+  PLV = {
+    id: a? a.id : null, status: a? a.status : null,
+    agent: a? a.agent : agentId, kind: a? a.kind : 'paid',
+    from: a? String(a.from).slice(0,10) : date, to: a? String(a.to).slice(0,10) : date,
+    multi: a? String(a.from).slice(0,10)!==String(a.to).slice(0,10) : false,
+    reason: a? (a.reason||'') : ''
+  };
+  const title = !a? 'Poser un congé' : (a.status==='Demandée'? 'Demande de l’agent' : 'Congé / indisponibilité');
+  const body = `
+    ${!a? `<div class="pl-tabs"><button type="button" class="pl-tab" onclick="openShiftModal(null,{agent:PLV.agent,date:PLV.from})">🕐 Service</button><button type="button" class="pl-tab active">🌴 Congé / indisponibilité</button></div>` : ''}
+    ${a && a.status==='Demandée'? `<div class="pl-ask">⏳ Demande envoyée par l’agent, en attente de votre réponse.</div>` : ''}
+    <fieldset class="pl-fs" ${a && a.status==='Demandée'? 'disabled' : ''}><div class="fgrid">
+      <div class="fg full"><div class="flabel">Agent *</div><select class="fsel" id="plv-agent" ${a?'disabled':''} onchange="PLV.agent=this.value;plvUpdate()">${agents.map(x=>`<option value="${x.id}" ${x.id===PLV.agent?'selected':''}>${esc(displayNomPrenom(x))}</option>`).join('')}</select></div>
+      <div class="fg full"><div class="flabel">Type *</div>
+        <div class="pl-choice">
+          <label class="${PLV.kind==='paid'?'on':''}"><input type="radio" name="plv-kind" value="paid" ${PLV.kind==='paid'?'checked':''} onchange="plvSet('kind','paid')"><b>🌴 Congé payé</b><span>Décompté du solde, heures payées</span></label>
+          <label class="${PLV.kind==='unavailable'?'on':''}"><input type="radio" name="plv-kind" value="unavailable" ${PLV.kind==='unavailable'?'checked':''} onchange="plvSet('kind','unavailable')"><b>⛔ Indisponibilité</b><span>Non payée, pas de décompte</span></label>
+        </div>
+      </div>
+      <div class="fg full"><div class="flabel">Durée *</div>
+        <div class="seg pl-seg"><button type="button" class="btn btn-sm ${!PLV.multi?'btn-primary':''}" onclick="plvSet('multi',false)">Un jour</button><button type="button" class="btn btn-sm ${PLV.multi?'btn-primary':''}" onclick="plvSet('multi',true)">Plusieurs jours</button></div>
+      </div>
+      <div class="fg ${PLV.multi?'':'full'}"><div class="flabel" id="plv-from-l">${PLV.multi?'Du *':'Date *'}</div><input class="finp" type="date" id="plv-from" value="${PLV.from}" onchange="plvSet('from',this.value)"></div>
+      <div class="fg" id="plv-to-wrap" style="${PLV.multi?'':'display:none'}"><div class="flabel">Au *</div><input class="finp" type="date" id="plv-to" value="${PLV.to}" onchange="plvSet('to',this.value)"></div>
+      <div class="fg full"><div class="flabel">Motif / commentaire</div><input class="finp" id="plv-reason" value="${esc(PLV.reason)}" placeholder="Optionnel — visible par l’agent" oninput="PLV.reason=this.value"></div>
+    </div></fieldset>
+    <div id="plv-preview" class="pl-preview"></div>
+  `;
+  const actions = !a
+    ? `<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" id="plv-save" onclick="savePlanningLeave()">Poser le congé</button>`
+    : `<button class="btn btn-danger btn-sm" onclick="closeModal();deleteAbsence('${jsStr(a.id)}','${jsStr(a.status)}')">🗑 Supprimer</button>
+       ${a.status==='Demandée'? `<button class="btn btn-ghost" onclick="plvDecide(false)">Refuser</button><button class="btn btn-success" onclick="plvDecide(true)">Accepter</button>`
+         : `<button class="btn btn-ghost" onclick="closeModal()">Fermer</button><button class="btn btn-primary" id="plv-save" onclick="savePlanningLeave()">Enregistrer</button>`}`;
+  openModal('leave-plan-modal', title, body, actions);
+  plvUpdate();
+  if(!LEAVE_BAL) loadLeaveBalances(true).then(plvUpdate).catch(()=>{});
+}
+function plvSet(k, v){
+  PLV[k] = v;
+  if(k==='multi'){
+    if(!v) PLV.to = PLV.from; else if(PLV.to<=PLV.from) PLV.to = addDaysISO(PLV.from, 1);
+    document.querySelectorAll('.pl-seg .btn').forEach((b,i)=>b.classList.toggle('btn-primary', (i===1)===!!v));
+    const w = document.getElementById('plv-to-wrap'); if(w) w.style.display = v? '' : 'none';
+    const fg = document.getElementById('plv-from')?.closest('.fg'); if(fg) fg.classList.toggle('full', !v);
+    const l = document.getElementById('plv-from-l'); if(l) l.textContent = v? 'Du *' : 'Date *';
+    const t = document.getElementById('plv-to'); if(t) t.value = PLV.to;
+  }
+  if(k==='from'){ if(!PLV.multi || PLV.to<v){ PLV.to = v; const t = document.getElementById('plv-to'); if(t) t.value = v; } }
+  if(k==='kind') document.querySelectorAll('.pl-choice label').forEach(l=>l.classList.toggle('on', l.querySelector('input').value===v));
+  plvUpdate();
+}
+function plvCountedDays(agent, from, to){
+  const y = Number(String(from).slice(0,4));
+  const la = agent && (agent.leaveAccounts||[]).find(x=>Number(x.year)===y);
+  const scheduled = la && la.method==='scheduled';
+  return daysBetweenISO(from, to).filter(d=> scheduled || !isWeekendISO(d));
+}
+function plvUpdate(){
+  const box = document.getElementById('plv-preview'); if(!box || !PLV) return;
+  const ag = agentById(PLV.agent);
+  const from = PLV.from, to = PLV.multi? PLV.to : PLV.from;
+  if(!ag || !from || !to){ box.innerHTML = ''; return; }
+  if(to < from){ box.innerHTML = `<div class="pl-line bad">La date de fin est avant la date de début.</div>`; return; }
+  const all = daysBetweenISO(from, to);
+  const lines = [];
+  // Services prévus pendant la période
+  const shifts = STATE.shifts.filter(x=>x.agent===ag.id && x.date>=from && x.date<=to);
+  // Autres absences qui chevauchent
+  const overlap = (STATE.absences||[]).filter(x=>x.agent===ag.id && String(x.id)!==String(PLV.id) && x.status!=='Refusée' && x.from<=to && x.to>=from);
+  if(PLV.kind==='paid'){
+    const counted = plvCountedDays(ag, from, to);
+    const n = counted.length, y = Number(from.slice(0,4));
+    const dh = leaveDayHours(ag, y);
+    lines.push(`<div class="pl-big"><b>${fmtLeaveDays(n)}</b> de congé${n>1?'s':''} payé${n>1?'s':''} décompté${n>1?'s':''}${dh!=null && n? ` · <b>${fmtLeaveHours(n*dh)}</b> payées` : ''}</div>`);
+    if(n < all.length) lines.push(`<div class="pl-line muted">${all.length-n} jour${all.length-n>1?'s':''} de week-end non décompté${all.length-n>1?'s':''}.</div>`);
+    if(isSubcontractor(ag)) lines.push(`<div class="pl-line warn">Sous-traitant : hors paie RDZ, le congé est seulement affiché au planning.</div>`);
+    else {
+      const la = (ag.leaveAccounts||[]).find(x=>Number(x.year)===y);
+      const b = LEAVE_BAL? LEAVE_BAL[ag.id+'|'+y] : null;
+      if(!la){
+        lines.push(`<div class="pl-line warn">Aucun compte congés ${y} pour cet agent : le congé sera posé mais pas décompté. Créez son solde dans Réglages → Comptes congés.</div>`);
+      } else if(!b){
+        lines.push(`<div class="pl-line muted">${LEAVE_BAL? 'Solde indisponible.' : 'Calcul du solde…'}</div>`);
+      } else {
+        // Ce congé est déjà compté dans le solde s'il est modifié : on le retire avant de simuler.
+        const prev = PLV.id? (STATE.absences||[]).find(x=>String(x.id)===String(PLV.id)) : null;
+        const prevN = (prev && prev.kind==='paid' && prev.status==='Acceptée' && String(prev.from).slice(0,4)===String(y))? (prev.days!=null? Number(prev.days) : plvCountedDays(ag, String(prev.from).slice(0,10), String(prev.to).slice(0,10)).length) : 0;
+        const until = b.carryover_until? String(b.carryover_until).slice(0,10) : null;
+        const carryUsable = Number(b.carryover)>0 && !b.carryover_expired && (!until || from<=until);
+        const carryLeft = Math.max(0, Number(b.carryover_left_after_pending ?? b.carryover_left ?? 0) + (prev && until && String(prev.from)<=until ? Math.min(prevN, Number(b.carryover_used||0)) : 0));
+        const fromCarry = carryUsable? Math.min(n, carryLeft) : 0;
+        const fromAnnual = n - fromCarry;
+        const annualLeft = Number(b.annual_left_after_pending ?? ((Number(b.annual)||0) - ((Number(b.taken)||0) - (Number(b.carryover_used)||0)))) + (prevN - (prev && until && String(prev.from)<=until ? Math.min(prevN, Number(b.carryover_used||0)) : 0));
+        if(Number(b.carryover)>0){
+          if(carryUsable) lines.push(`<div class="pl-split"><span class="pl-dot c"></span><span>Reliquat ${y-1}</span><b>${fmtLeaveDays(fromCarry)}</b><em>reste ${fmtLeaveDays(Math.max(0,carryLeft-fromCarry))}${until? ' à prendre avant le '+fmtShortDate(until) : ''}</em></div>`);
+          else if(Number(b.carryover_left)>0 || b.carryover_expired) lines.push(`<div class="pl-line muted">Reliquat ${y-1} non utilisable pour ce congé${until? ' (date limite '+fmtShortDate(until)+')' : ''}.</div>`);
+        }
+        lines.push(`<div class="pl-split"><span class="pl-dot a"></span><span>Congés ${y}</span><b>${fmtLeaveDays(fromAnnual)}</b><em>reste ${fmtLeaveDays(annualLeft-fromAnnual)} sur ${fmtLeaveDays(b.annual)}</em></div>`);
+        if(annualLeft-fromAnnual < 0) lines.push(`<div class="pl-line bad">Dépasse le solde disponible de ${fmtLeaveDays(fromAnnual-annualLeft)}. Vous pouvez quand même le poser.</div>`);
+      }
+      if(String(to).slice(0,4)!==String(y)) lines.push(`<div class="pl-line warn">Le congé déborde sur ${to.slice(0,4)} : il est entièrement décompté sur ${y}. Pour un décompte exact, posez deux congés (un par année).</div>`);
+    }
+  } else {
+    lines.push(`<div class="pl-big"><b>${all.length} jour${all.length>1?'s':''}</b> d’indisponibilité · non payé${all.length>1?'s':''}, pas de décompte</div>`);
+  }
+  if(shifts.length) lines.push(`<div class="pl-line warn">⚠ ${shifts.length} service${shifts.length>1?'s':''} déjà prévu${shifts.length>1?'s':''} pendant cette période (${[...new Set(shifts.map(x=>fmtShortDate(x.date).slice(0,5)))].join(', ')}). ${PLV.id? '' : 'Après enregistrement, la fenêtre « Remplacements » s’ouvrira pour les réattribuer.'}</div>`);
+  if(overlap.length) lines.push(`<div class="pl-line bad">Chevauche ${overlap.length>1?'d’autres absences':'une autre absence'} (${overlap.map(x=>fmtShortDate(x.from).slice(0,5)+'→'+fmtShortDate(x.to).slice(0,5)+' · '+x.status).join(', ')}).</div>`);
+  if(!PLV.id || PLV.status!=='Demandée') lines.push(`<div class="pl-line muted">${PLV.id? 'Les modifications' : 'Le congé est accepté d’office et'} apparaît aussitôt dans l’application de l’agent.</div>`);
+  box.innerHTML = lines.join('');
+}
+async function savePlanningLeave(){
+  if(!PLV) return;
+  const from = PLV.from, to = PLV.multi? PLV.to : PLV.from;
+  if(!PLV.agent){ modalError('Choisissez un agent.'); return; }
+  if(!from || !to){ modalError('Indiquez la date'+(PLV.multi?'s':'')+'.'); return; }
+  if(to < from){ modalError('La date de fin est avant la date de début.'); return; }
+  const btn = document.getElementById('plv-save'); if(btn){ btn.disabled = true; btn.textContent = 'Enregistrement…'; }
+  const agent = PLV.agent, isNew = !PLV.id;
+  const hadShifts = STATE.shifts.some(x=>x.agent===agent && x.date>=from && x.date<=to);
+  const ok = isNew
+    ? await apiAction('placeLeave', { agent, kind: PLV.kind, from, to, reason: PLV.reason })
+    : await apiAction('editLeave', { id: PLV.id, kind: PLV.kind, from, to, reason: PLV.reason, keepAccepted: PLV.status==='Acceptée' });
+  if(!ok){ if(btn){ btn.disabled = false; btn.textContent = isNew? 'Poser le congé' : 'Enregistrer'; } return; }
+  closeModal();
+  const label = PLV.kind==='paid'? 'Congé payé' : 'Indisponibilité';
+  toast(isNew? `${label} posé${PLV.kind==='paid'?'':'e'} pour ${agentLabel(agent)}` : `${label} modifié${PLV.kind==='paid'?'':'e'}`);
+  if(isNew && hadShifts) setTimeout(()=>openReplaceModal(agent, from, to), 250);
+}
+async function plvDecide(accept){
+  if(!PLV || !PLV.id) return;
+  const agent = PLV.agent, from = PLV.from, to = PLV.multi? PLV.to : PLV.from;
+  const hadShifts = accept && STATE.shifts.some(x=>x.agent===agent && x.date>=from && x.date<=to);
+  closeModal();
+  const ok = await apiAction('approveAbsence', { id: PLV.id, accept });
+  if(ok){ LEAVE_BAL = null; toast(accept? 'Demande acceptée' : 'Demande refusée'); if(hadShifts) setTimeout(()=>openReplaceModal(agent, from, to), 250); }
 }
 function openAbsenceModal(id){
   const a = id? STATE.absences.find(x=>x.id===id) : null;
