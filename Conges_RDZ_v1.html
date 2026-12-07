@@ -339,7 +339,7 @@ const LS_CACHE = 'rdz_conges_cache_v1';
 const LS_DIRTY = 'rdz_conges_dirty_v1';
 const ALLOWED_ROLES = ['admin','direction','superviseur','supervisor','rh']; // keep in sync with SQL cp_has_access()
 const DEFAULT_CP_DAYS = 20;
-const EXCLUDE_GE_HOLIDAYS = true;              // Geneva public holidays are not counted as CP days
+const EXCLUDE_GE_HOLIDAYS = false;             // security business: public holidays are worked days, so they are counted as CP days
 
 const AGENT_COLS  = ['id','nom','prenom','embauche','reinit','jours_cp','actif','notes','deleted_at','updated_at'];
 const PERIOD_COLS = ['id','agent_id','debut','fin','motif','deleted_at','updated_at'];
@@ -952,7 +952,7 @@ function exportCsv(){
   document.getElementById('tb-logo').src = document.getElementById('login-logo').src;
   const now = new Date();
   document.getElementById('today-label').textContent = now.getDate() + ' ' + MOIS_LONG[now.getMonth()] + ' ' + now.getFullYear();
-  document.getElementById('sub-label').textContent = 'Jours ouvrés décomptés du lundi au vendredi' + (EXCLUDE_GE_HOLIDAYS ? ', jours fériés genevois exclus' : '') + ' · droit par défaut ' + DEFAULT_CP_DAYS + 'j';
+  document.getElementById('sub-label').textContent = 'Jours ouvrés décomptés du lundi au vendredi' + (EXCLUDE_GE_HOLIDAYS ? ', jours fériés genevois exclus' : ', jours fériés inclus') + ' · droit par défaut ' + DEFAULT_CP_DAYS + 'j';
   loadLocal();
   const s = getSession();
   if (!s || !s.token){ showLogin(); return; }
