@@ -1385,76 +1385,10 @@ function saveDB(hint) {
 
 function initDB() {
   return {
-    agents:[
-      {id:'ag_girard',nom:'GIRARD',prenom:'Guillaume',statut:'actif',dob:null,nationalite:'FR',avs:'756.5002.6555.40',fonction:'Planificateur',telephone:'+41 78 766 59 82',email:'girard.guillaume1@gmail.com',adresse:null,cp:null,ville:null,pays:'France',contact_urgence:'Buirette Koralyne\nCompagne\n06 42 24 76 61',date_embauche:null,taux_horaire:35.62,categorie_salaire:'Planificateur',taux_emploi:null,contrat:'Contrat Ok',date_depart:null,
-       docs:{
-         carte:{num:'GE 29519',emission:null,exp:'2028-11-25'},
-         ppa:{num:null,emission:null,exp:null},
-         permis:{num:'G - RDZ - MA1162208',employeur:'RDZ Security Management',type_permis:'G - Frontalier',emission:null,exp:'2028-08-14'},
-         pi1:{type:'Passeport',pays:'France',num:null,emission:null,exp:'2033-05-26'},
-         pi2:{type:null,pays:null,num:null,emission:null,exp:null},
-         permis_conduire:{pays:'France',emission:null,exp:null}
-       },
-       statut_marital:'Marié(e)',nb_enfants:0,conjoint:{nom:null,nom_jeune_fille:null,prenom:null,nationalite:null,dob:null,travail_geneve:null},contrat_heures:null,matr_denonc_carte:null,matr_denonc_ppa:null,baspe:{demande:null,note_demande:null,envoi:null,retour:null,retour_is:null,note_is:null}},
-
-      {id:'ag_heinrich',nom:'HEINRICH',prenom:'Laurent',statut:'actif',dob:null,nationalite:'FR',avs:'756.8408.6440.95',fonction:'Agent de sécurité',telephone:'+33 6 58 92 08 02',email:'secur.lhnh@gmail.com',adresse:null,cp:null,ville:null,pays:'France',contact_urgence:'Frédérique HEINRICH\nEpouse\n+33 6 58 84 14 16',date_embauche:'2023-06-01',taux_horaire:31.56,categorie_salaire:'A année 3 (28,45)',taux_emploi:null,contrat:'Contrat Ok',date_depart:null,
-       docs:{
-         carte:{num:'GE 25994',emission:null,exp:'2027-07-02'},
-         ppa:{num:'B23 568',emission:null,exp:null},
-         permis:{num:'G - RDZ - MA3255094',employeur:'RDZ Security Management',type_permis:'G - Frontalier',emission:null,exp:'2028-02-05'},
-         pi1:{type:'Passeport',pays:'France',num:null,emission:null,exp:'2020-10-26'},
-         pi2:{type:null,pays:null,num:null,emission:null,exp:null},
-         permis_conduire:{pays:'France',emission:null,exp:null}
-       },
-       statut_marital:'Marié(e)',nb_enfants:2,conjoint:{nom:'HEINRICH',nom_jeune_fille:'DUPONT',prenom:'Frédérique',nationalite:'FR',dob:null,travail_geneve:false},contrat_heures:null,matr_denonc_carte:null,matr_denonc_ppa:null,baspe:{demande:'9 - Remis à agent',note_demande:null,envoi:'2023-09-01',retour:null,retour_is:null,note_is:null}},
-
-      {id:'ag_bernard',nom:'BERNARD-GRANGER',prenom:'Samuel',statut:'actif',dob:null,nationalite:'FR',avs:'756.4105.8462.20',fonction:'Agent de sécurité',telephone:'+33 6 76 12 23 55',email:'samouza74@live.fr',adresse:null,cp:null,ville:null,pays:'France',contact_urgence:null,date_embauche:null,taux_horaire:null,categorie_salaire:null,taux_emploi:null,contrat:'Pas de contrat',date_depart:null,
-       docs:{
-         carte:{num:'GE 23361',emission:null,exp:'2026-04-27'},
-         ppa:{num:null,emission:null,exp:null},
-         permis:{num:null,employeur:null,type_permis:null,emission:null,exp:null},
-         pi1:{type:'Carte Nationale d\'Identité',pays:'France',num:null,emission:null,exp:'2034-03-28'},
-         pi2:{type:null,pays:null,num:null,emission:null,exp:null},
-         permis_conduire:{pays:null,emission:null,exp:null}
-       },
-       statut_marital:'Célibataire',nb_enfants:0,conjoint:{nom:null,nom_jeune_fille:null,prenom:null,nationalite:null,dob:null,travail_geneve:null},contrat_heures:null,matr_denonc_carte:null,matr_denonc_ppa:null,baspe:{demande:'1 - Attente documents',note_demande:'Liste documents envoyés par email le 20.03.2026',envoi:null,retour:null,retour_is:null,note_is:null}},
-
-      {id:'ag_halimi',nom:'HALIMI',prenom:'Ben',statut:'actif',dob:'1998-01-11',nationalite:'CH',avs:'756.6887.7898.94',fonction:'Agent de sécurité',telephone:'+41 79 324 61 72',email:'halimiben@gmail.com',adresse:null,cp:null,ville:null,pays:'Suisse',contact_urgence:null,date_embauche:null,taux_horaire:25.2,categorie_salaire:'A année 1 (27,14)',taux_emploi:null,contrat:null,date_depart:null,
-       docs:{
-         carte:{num:'GE 30406',emission:null,exp:'2029-03-13'},
-         ppa:{num:'B23 443',emission:null,exp:null},
-         permis:{num:'C - MA0574151',employeur:'Intérim Sécurité',type_permis:'C - Établissement',emission:null,exp:'2026-10-15'},
-         pi1:{type:'Titre de séjour',pays:'Suisse',num:null,emission:null,exp:'2026-10-15'},
-         pi2:{type:null,pays:null,num:null,emission:null,exp:null},
-         permis_conduire:{pays:null,emission:null,exp:null}
-       },
-       statut_marital:'Célibataire',nb_enfants:0,conjoint:{nom:null,nom_jeune_fille:null,prenom:null,nationalite:null,dob:null,travail_geneve:null},contrat_heures:null,matr_denonc_carte:null,matr_denonc_ppa:null,baspe:{demande:null,note_demande:null,envoi:null,retour:null,retour_is:null,note_is:null}},
-
-      {id:'ag_teneqja',nom:'TENEQJA',prenom:'Avni',statut:'actif',dob:null,nationalite:'AL',avs:'756.6495.6099.28',fonction:'Agent de sécurité',telephone:'+41 76 563 02 30',email:'teneqja.a@gmail.com',adresse:null,cp:null,ville:null,pays:'Suisse',contact_urgence:'Sahadi Teneqja\nEpouse\n076 680 84 81',date_embauche:null,taux_horaire:null,categorie_salaire:'A année 3 (28,45)',taux_emploi:null,contrat:null,date_depart:null,
-       docs:{
-         carte:{num:'GE 24808',emission:null,exp:'2026-12-19'},
-         ppa:{num:null,emission:null,exp:null},
-         permis:{num:null,employeur:null,type_permis:'C - Établissement',emission:null,exp:null},
-         pi1:{type:'Passeport',pays:'Albanie',num:null,emission:null,exp:null},
-         pi2:{type:null,pays:null,num:null,emission:null,exp:null},
-         permis_conduire:{pays:null,emission:null,exp:null}
-       },
-       statut_marital:'Marié(e)',nb_enfants:1,conjoint:{nom:'TENEQJA',nom_jeune_fille:'HOXHA',prenom:'Sahadi',nationalite:'AL',dob:null,travail_geneve:false},contrat_heures:null,matr_denonc_carte:null,matr_denonc_ppa:null,baspe:{demande:'8 - Carte au coffre',note_demande:null,envoi:null,retour:null,retour_is:null,note_is:null}},
-    ],
-    main_courante:[
-      {id:'mc0',date:'2026-03-06',agent:'ag_ronne',site:'REGM',fait:"Annonce de gastro. Remplacement en dernière minute.",categorie:'Absence',mesure:'Aucune mesure',suivi:'Aucun'},
-      {id:'mc1',date:'2026-03-11',agent:null,site:'Admin',fait:"Déclaration Accident du 27.02.2026 à AXA — YERLY Romain",categorie:'Incident site',mesure:'Aucune mesure',suivi:'Aucun'},
-      {id:'mc2',date:'2026-03-17',agent:null,site:'REGM',fait:"Alarme incendie non maîtrisée pour la 4e fois. Rapport très faible.",categorie:'Incident site',mesure:'Entretien',suivi:'Faire le point sur sa situation sur le site.'},
-      {id:'mc3',date:'2026-03-18',agent:'ag_heinrich',site:'Seujet',fait:"Agent menant une conversation personnelle pendant une ronde sur le site. Comportement non irréprochable.",categorie:'Discipline',mesure:'Entretien',suivi:"Informer l'agent de la sanction et des raisons."},
-      {id:'mc4',date:'2026-03-18',agent:'ag_heinrich',site:'REGM',fait:"Entretien de mise au point. Demande de professionnalisme, proactivité et comportement collectif.",categorie:'Communication',mesure:'Entretien',suivi:'Suivi et écoute sur le terrain'},
-      {id:'mc5',date:'2026-03-20',agent:'ag_heinrich',site:'Seujet',fait:"Envoi d'un email d'avertissement suite au comportement notifié lors de l'entretien du 18.03.2026.",categorie:'Discipline',mesure:'Avertissement écrit',suivi:'Suivi et écoute sur le terrain'},
-      {id:'mc6',date:'2026-03-26',agent:null,site:'Admin',fait:"Réception démission agent. Fin de contrat demandée au 30.04.2026.",categorie:'RH',mesure:'Aucune mesure',suivi:"Prévoir le recrutement d'un remplaçant."},
-    ],
+    agents:[],
+    main_courante:[],
     process_types: JSON.parse(JSON.stringify(BUILT_IN_PROC_TYPES)),
-    process:[
-      {id:'pr0',agent_id:'ag_bernard',type:'recrutement',date:'2026-03-01',notes:'Liste documents envoyés le 20.03.2026',steps:buildDefaultSteps('recrutement'),checks:{}},
-      {id:'pr1',agent_id:'ag_girard',type:'recrutement',date:'2021-05-01',notes:'',steps:buildDefaultSteps('recrutement',{r01:true,r02:true,r03:true,r04:true,r05:true,r06:true,r07:true,r08:true,r09:true,r10:true,r11:true,r12:true,r13:true,r14:true,r15:true,r16:true,r17:true,r18:true,r19:true,r20:true},'2021-05-01'),checks:{}},
-    ],
+    process:[],
     params: JSON.parse(JSON.stringify(DEFAULTS)),
   };
 }
