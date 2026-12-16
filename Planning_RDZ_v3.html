@@ -1,3 +1,4 @@
+<!-- RDZ · Planning_RDZ · v12 · 2026-12-16 · base v11 + e-mail au nouvel agent (et à l’ancien) quand un service publié change d’agent — nécessite planning_notif_reaffectation.sql -->
 <!-- RDZ · Planning_RDZ · v11 · 2026-12-07 · base v10 + poser un congé payé / une indisponibilité directement depuis la grille (1 ou plusieurs jours, accepté d’office, reliquat décompté en premier) -->
 <!-- RDZ · Planning_RDZ · v10 · 2026-12-03 · base v9 + nouveau design de la grille planning (couleurs, lisibilité) · la page ne bouge plus après création/modification d’un service -->
 <!-- RDZ · Planning_RDZ · v9 · 2026-11-19 · base v8 + congés payés comptés en heures (totaux planning, compteur d’heures, export paie) · correctif fmtHours -->
@@ -513,6 +514,13 @@ body{background:#f3f6fa;}
 .abs-tag.is-click{cursor:pointer;transition:box-shadow .15s;}
 .abs-tag.is-click:hover{box-shadow:0 2px 8px rgba(185,28,28,.18);}
 @media(max-width:560px){ .pl-choice{grid-template-columns:1fr;} }
+</style>
+
+<style id="rdz-planning-v12">
+.rn-box{margin-top:0;background:#eff6ff;border:1px solid #bfdbfe;border-radius:11px;padding:10px 12px;}
+.rn-line{display:flex;align-items:flex-start;gap:9px;font-size:12.5px;color:#1e3a8a;cursor:pointer;line-height:1.45;}
+.rn-line input{margin-top:3px;width:16px;height:16px;accent-color:#2563eb;flex-shrink:0;}
+.rn-line b{color:#1e3a8a;}
 </style>
 
 </head>
@@ -1915,8 +1923,9 @@ async function handleCellDrop(ev, target){
   if(!s) return;
   const values = buildTargetValues(s, target);
   if(values.site===s.site && values.post===s.post && values.date===s.date && values.agent===(s.agent||'')) return;
+  const orig = { id:s.id, agent:s.agent||'', status:s.status };
   const ok = await apiAction('edit', { id: s.id, version: s.version, reason:'Déplacement par glisser-déposer', values });
-  if(ok) toast('Service déplacé');
+  if(ok){ toast('Service déplacé'); if(isReassignOfPublished(orig, values.agent)) askReassignNotify(orig, values.agent); }
 }
 function toggleSelectMode(){
   SELECT_MODE = !SELECT_MODE;
@@ -1946,8 +1955,9 @@ async function applySelectionToTarget(target){
     if(values.site===s.site && values.post===s.post && values.date===s.date && values.agent===(s.agent||'')){
       toast('Choisissez une case différente pour transférer.', true); return;
     }
+    const orig = { id:s.id, agent:s.agent||'', status:s.status };
     const ok = await apiAction('edit', { id: s.id, version: s.version, reason:'Transfert', values });
-    if(ok){ toast('Service transféré'); cancelSelection(); }
+    if(ok){ toast('Service transféré'); cancelSelection(); if(isReassignOfPublished(orig, values.agent)) askReassignNotify(orig, values.agent); }
   } else {
     const ok = await apiAction('create', { values });
     if(ok) toast('Service copié — cliquez une autre case vide pour continuer, ou "Terminé"');
@@ -3118,6 +3128,7 @@ function shiftFormContext(){
   return { site, post:modalVal('sh-post'), date, start, end, breakMinutes:Number(modalVal('sh-break'))||0, breakPaid:modalVal('sh-break-paid')==='1', excludeShiftId:SHIFT_ASSIST_EXCLUDE };
 }
 function refreshShiftAssist(){
+  updateReassignNotice();
   const prev = document.getElementById('sh-preview'); if(!prev) return;
   const ctx = shiftFormContext();
   const agentId = modalVal('sh-agent');
@@ -3226,6 +3237,7 @@ function openShiftModal(id, prefill){
       <div class="fg full"><div class="flabel">Poste *</div><div id="sh-post-wrap">${renderPostSelect(site, s?s.post:(prefill?.post||''))}</div></div>
       <div class="fg"><div class="flabel">Date *</div><input class="finp" type="date" id="sh-date" value="${s?s.date:(prefill?.date||todayISO())}"></div>
       <div class="fg"><div class="flabel">Agent</div><select class="fsel" id="sh-agent"><option value="">— À affecter —</option>${agents.map(a=>`<option value="${a.id}" ${preAgent===a.id?'selected':''}>${esc(displayNomPrenom(a))}</option>`).join('')}</select></div>
+      ${s && canManage && s.status!=='Planifiée'? `<div class="fg full rn-box" id="sh-notify-wrap" style="display:none;"><label class="rn-line"><input type="checkbox" id="sh-notify" checked> <span><b>Prévenir par e-mail</b> <span id="sh-notify-who"></span></span></label></div>` : ''}
       <div class="fg"><div class="flabel">Début *</div><input class="finp" type="time" id="sh-start" value="${s?s.start:(prefill?.start||'07:00')}"></div>
       <div class="fg"><div class="flabel">Fin *</div><input class="finp" type="time" id="sh-end" value="${s?s.end:(prefill?.end||'15:00')}"></div>
       <div class="fg"><div class="flabel">Pause</div><select class="fsel" id="sh-break">${BREAK_OPTIONS.map(o=>`<option value="${o.min}" ${(s?(s.breakMinutes||0):(prefill?.breakMinutes||0))===o.min?'selected':''}>${o.label}</option>`).join('')}</select></div>
@@ -3248,6 +3260,7 @@ function openShiftModal(id, prefill){
   const leaveTabs = (!s && canManage && prefill && prefill.agent)
     ? `<div class="pl-tabs"><button type="button" class="pl-tab active">🕐 Service</button><button type="button" class="pl-tab" onclick="openPlanningLeaveModal('${jsStr(prefill.agent)}','${prefill.date||todayISO()}')">🌴 Congé / indisponibilité</button></div>` : '';
   openModal('shift-modal', s? 'Service' : 'Nouveau service', leaveTabs + body, actions);
+  SHIFT_ORIG = s? { id:s.id, agent:s.agent||'', status:s.status } : null;
   SHIFT_ASSIST_EXCLUDE = s? s.id : null;
   SHIFT_ASSIST_OPEN = !!(canManage && s && !s.agent);   // service sans agent : suggestions ouvertes d'emblée
   refreshShiftAssist();
@@ -3283,12 +3296,59 @@ async function saveShiftForm(idVersion){
       warnings = (check && check.warn) || [];
     }catch(e){ /* ignore — non-blocking preview only */ }
   }
+  const orig = (id && SHIFT_ORIG && SHIFT_ORIG.id===id)? { ...SHIFT_ORIG } : null;
+  const notifyBox = document.getElementById('sh-notify');
+  const wantNotify = !!(orig && notifyBox && notifyBox.checked && isReassignOfPublished(orig, values.agent));
   const ok = await apiAction(id?'edit':'create', params);
   if(ok){
     closeModal();
     const base = id? 'Service modifié' : 'Service créé';
     toast(warnings.length? `${base} — ⚠️ ${warnings.join(' · ')}` : base);
+    if(wantNotify) await notifyReassign(id, orig.agent, orig.status, values.agent);
   }
+}
+// ── v12 · E-MAIL QUAND UN SERVICE PUBLIÉ CHANGE D'AGENT ───────
+// rdz_planning_shift_upsert n'envoie l'e-mail que si le statut change ; un service
+// « Publiée » réaffecté reste « Publiée ». rdz_planning_notify_shift_reassigned
+// (planning_notif_reaffectation.sql) envoie l'e-mail de publication habituel au nouvel
+// agent (sans doublon) et un e-mail « service retiré » à l'ancien.
+let SHIFT_ORIG = null;
+function isReassignOfPublished(orig, newAgent){
+  return !!orig && orig.status!=='Planifiée' && (newAgent||'')!==(orig.agent||'');
+}
+function reassignWho(oldAgent, newAgent){
+  const parts = [];
+  if(newAgent) parts.push(`${agentLabel(newAgent)} (nouveau service)`);
+  if(oldAgent) parts.push(`${agentLabel(oldAgent)} (service retiré)`);
+  return parts.join(' et ');
+}
+function updateReassignNotice(){
+  const wrap = document.getElementById('sh-notify-wrap'); if(!wrap || !SHIFT_ORIG) return;
+  const newAgent = modalVal('sh-agent');
+  const show = isReassignOfPublished(SHIFT_ORIG, newAgent);
+  wrap.style.display = show? '' : 'none';
+  const who = document.getElementById('sh-notify-who');
+  if(who && show) who.textContent = '— ' + reassignWho(SHIFT_ORIG.agent, newAgent) + '. L’application de l’agent est mise à jour dans tous les cas.';
+}
+async function notifyReassign(id, oldAgent, oldStatus, newAgent){
+  try{
+    await rpc('rdz_planning_notify_shift_reassigned', { p_id:id, p_old_agent_id: oldAgent||null, p_old_status: oldStatus||null });
+    const missing = [newAgent, oldAgent].filter(Boolean).map(agentById).filter(a=>a && !a.email).map(displayNomPrenom);
+    toast('📧 E-mail envoyé à ' + reassignWho(oldAgent, newAgent) + (missing.length? ` — pas d’adresse e-mail pour ${missing.join(', ')}` : ''));
+  }catch(e){
+    const m = String(e.message||'');
+    toast(/notify_shift_reassigned|function|fonction/i.test(m)
+      ? 'Service enregistré, mais e-mail non envoyé : exécutez d’abord planning_notif_reaffectation.sql dans Supabase.'
+      : 'Service enregistré, mais e-mail non envoyé : '+m, true);
+  }
+}
+function askReassignNotify(orig, newAgent){
+  openModal('reassign-modal', 'Prévenir par e-mail ?', `
+    <div style="font-size:13.5px;line-height:1.55;">Ce service était déjà publié. Voulez-vous prévenir par e-mail
+      <b>${esc(reassignWho(orig.agent, newAgent))}</b> ?</div>
+    <div class="hint" style="margin-top:8px;">L’application de l’agent est mise à jour dans tous les cas.</div>`,
+    `<button class="btn btn-ghost" onclick="closeModal()">Ne pas prévenir</button>
+     <button class="btn btn-primary" onclick="closeModal();notifyReassign('${jsStr(orig.id)}','${jsStr(orig.agent)}','${jsStr(orig.status)}','${jsStr(newAgent||'')}')">📧 Prévenir</button>`);
 }
 async function publishShift(id){
   const ok = await apiAction('publish', { ids:[id] });
