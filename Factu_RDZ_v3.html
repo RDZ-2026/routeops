@@ -3371,12 +3371,20 @@ function confirmLink() {
 // ════════════════════════════════════════
 // CA HT net : factures émises moins notes de crédit (à leur date)
 function caDocs(pred = () => true) { return live('fac_documents').filter(d => (d.kind === 'facture' || d.kind === 'avoir') && d.statut !== 'brouillon' && d.statut !== 'annulee' && pred(d)); }
+// Rattachement du CA : mois des prestations (ex. facture du 16.12.2026 pour janvier 2027 → CA 2027).
+// La TVA et le paquet fiduciaire restent à la date de facture (obligation légale).
+function caDate(d) {
+  if (d.periode_debut) return d.periode_debut;
+  if (d.kind === 'avoir' && d.ref_document_id) { const o = db.fac_documents.find(x => x.id === d.ref_document_id); if (o && o.periode_debut) return o.periode_debut; }
+  return d.date_doc;
+}
+function isAdvance(d) { return caDate(d).slice(0, 4) > String(d.date_doc).slice(0, 4); }
 function signedHT(d) { return (d.kind === 'avoir' ? -1 : 1) * num(d.total_ht) * fx(d); }
-function netCA(prefix, pred) { const ids = new Set(caDocs(pred).map(d => d.id)); return round2(caDocs(pred).filter(d => d.date_doc.startsWith(prefix)).reduce((s, d) => s + signedHT(d), 0) - db.fac_allocations.filter(a => a.mode === 'remise' && ids.has(a.document_id) && String(a.pay_date).startsWith(prefix)).reduce((s, a) => s + discountHT(a), 0)); }
+function netCA(prefix, pred) { const ids = new Set(caDocs(pred).map(d => d.id)); return round2(caDocs(pred).filter(d => caDate(d).startsWith(prefix)).reduce((s, d) => s + signedHT(d), 0) - db.fac_allocations.filter(a => a.mode === 'remise' && ids.has(a.document_id) && String(a.pay_date).startsWith(prefix)).reduce((s, a) => s + discountHT(a), 0)); }
 function renderAnalyses() {
   const y = $('an-year').value || String(new Date().getFullYear());
   const prev = String(+y - 1);
-  const inYear = factures().filter(d => d.statut !== 'brouillon' && d.statut !== 'annulee' && d.date_doc.startsWith(y));
+  const inYear = factures().filter(d => d.statut !== 'brouillon' && d.statut !== 'annulee' && caDate(d).startsWith(y));
   const ca = netCA(y), caPrev = netCA(prev);
   const credits = db.fac_bank_tx.filter(t => t.amount > 0 && t.booking_date.startsWith(y) && t.category !== INTERNAL_CATEGORY).reduce((s, t) => s + Number(t.amount), 0);
   const debits = db.fac_bank_tx.filter(t => t.amount < 0 && t.booking_date.startsWith(y) && t.category !== INTERNAL_CATEGORY).reduce((s, t) => s - Number(t.amount), 0);
@@ -3384,7 +3392,7 @@ function renderAnalyses() {
   const delays = paid.map(d => daysBetween(d.date_doc, docLastPaymentDate(d)));
   const avgDelay = delays.length ? Math.round(delays.reduce((a, b) => a + b, 0) / delays.length) : null;
   const evo = caPrev > 0 ? Math.round((ca / caPrev - 1) * 100) : null;
-  const nAv = caDocs(d => d.kind === 'avoir' && d.date_doc.startsWith(y)).length;
+  const nAv = caDocs(d => d.kind === 'avoir' && caDate(d).startsWith(y)).length;
   const lossY = round2(db.fac_allocations.filter(a => a.mode === 'perte' && String(a.pay_date).startsWith(y)).reduce((s, a) => s + num(a.amount), 0));
   $('an-kpis').innerHTML = `<div class="kpi"><div class="kpi-label">CA HT net ${y}</div><div class="kpi-val">${chf0(ca)}</div><div class="kpi-sub">${inYear.length} factures${nAv ? `, ${nAv} note${nAv > 1 ? 's' : ''} de crédit` : ''}${evo != null ? ` · ${evo >= 0 ? '+' : ''}${evo} % vs ${prev}` : ''}${lossY ? ` · pertes ${fmtAmt(lossY, 0)} TTC` : ''}</div></div>
     <div class="kpi"><div class="kpi-label">Encaissé / décaissé ${y}</div><div class="kpi-val">${chf0(credits - debits)}</div><div class="kpi-sub">+${fmtAmt(credits, 0)} / −${fmtAmt(debits, 0)} selon la banque</div></div>
@@ -3395,7 +3403,7 @@ function renderAnalyses() {
   $('an-ca-chart').innerHTML = barChart(MONTHS_SHORT, series, { label: "Chiffre d'affaires par mois" }) + `<div class="legend">${legendHTML(series)}</div>`;
 
   const byClient = {};
-  caDocs(d => d.date_doc.startsWith(y)).forEach(d => { const k = d.client_id || docClientName(d); (byClient[k] = byClient[k] || { name: docClientName(d), ca: 0, delays: [] }).ca += signedHT(d); if (d.kind === 'facture' && invoiceState(d) === 'payee' && docLastPaymentDate(d)) byClient[k].delays.push(daysBetween(d.date_doc, docLastPaymentDate(d))); });
+  caDocs(d => caDate(d).startsWith(y)).forEach(d => { const k = d.client_id || docClientName(d); (byClient[k] = byClient[k] || { name: docClientName(d), ca: 0, delays: [] }).ca += signedHT(d); if (d.kind === 'facture' && invoiceState(d) === 'payee' && docLastPaymentDate(d)) byClient[k].delays.push(daysBetween(d.date_doc, docLastPaymentDate(d))); });
   const cl = Object.values(byClient).sort((a, b) => b.ca - a.ca);
   const hbars = (rows, total, red) => { const max = Math.max(1, ...rows.map(r => Math.abs(r.v))); return rows.map(r => `<div class="hbar"><span class="lbl" title="${esc(r.k)}">${esc(r.k)}</span><div class="hbar-track"><div class="hbar-fill ${red && r.k !== 'Non classé' ? 'red' : ''}" style="width:${(Math.abs(r.v) / max * 100).toFixed(1)}%"></div></div><span class="num">${fmtAmt(r.v, 0)}<div class="sub">${Math.round(r.v / (total || 1) * 100)} %${r.extra || ''}</div></span></div>`).join(''); };
   $('an-clients').innerHTML = cl.length ? hbars(cl.slice(0, 12).map(c => ({ k: c.name, v: c.ca, extra: c.delays.length ? ` · ${Math.round(c.delays.reduce((a, b) => a + b, 0) / c.delays.length)} j` : '' })), ca) : '<div class="empty">Aucune facture émise cette année.</div>';
@@ -3406,7 +3414,7 @@ function renderAnalyses() {
   $('an-cats').innerHTML = cats.length ? hbars(cats, debits, true) : '<div class="empty">Aucune sortie bancaire importée pour cette année.</div>';
 
   const sites = {};
-  caDocs(d => d.date_doc.startsWith(y)).forEach(d => { const k = d.site || 'Sans site'; (sites[k] = sites[k] || { ca: 0, ach: 0 }).ca += signedHT(d); });
+  caDocs(d => caDate(d).startsWith(y)).forEach(d => { const k = d.site || 'Sans site'; (sites[k] = sites[k] || { ca: 0, ach: 0 }).ca += signedHT(d); });
   live('fac_achats').filter(a => String(a.date_facture).startsWith(y)).forEach(a => { const k = a.site || 'Sans site'; (sites[k] = sites[k] || { ca: 0, ach: 0 }).ach += num(a.montant_ht); });
   const srows = Object.entries(sites).sort((a, b) => b[1].ca - a[1].ca);
   $('an-sites').innerHTML = srows.length ? `<table class="tbl"><thead><tr><th>Site ou mandat</th><th class="num">CA HT net</th><th class="num">Achats HT rattachés</th><th class="num">Différence</th></tr></thead><tbody>${srows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${fmtAmt(v.ca)}</td><td class="num">${fmtAmt(v.ach)}</td><td class="num">${fmtAmt(v.ca - v.ach)}</td></tr>`).join('')}</tbody></table>
@@ -3778,6 +3786,9 @@ async function exportPackageFiduciaire() {
       try { files.push({ name: `achats/${achatPieceName(a)}`, data: await fetchStored(a.piece_path) }); } catch (e) { issues.push(e.message); }
     }
     for (const c of ctPieces) { try { files.push({ name: `contrats/${(c.piece_name || c.libelle + '.pdf').replace(/[\\/:*?"<>|]/g, '_')}`, data: await fetchStored(c.piece_path) }); } catch (e) { issues.push(`Contrat ${c.libelle} : ${e.message}`); } }
+    const adv = docs.filter(d => d.kind === 'facture' && caDate(d).slice(0, 4) > String(d.date_doc).slice(0, 4));
+    if (adv.length) { issues.push('', `${adv.length} facture(s) émise(s) d'avance pour des prestations de l'exercice suivant (produits à reporter / passif transitoire au bouclement) :`);
+      adv.forEach(d => issues.push(`  ${d.numero}  ${fmtDate(d.date_doc)}  ${docClientName(d)}  prestations ${fmtDate(d.periode_debut)}–${fmtDate(d.periode_fin || d.periode_debut)}  HT ${fmtAmt(signedHT(d))} CHF`)); }
     if (unjustified.length) { issues.push('', `${unjustified.length} sortie(s) bancaire(s) sans justificatif (onglet « Sorties bancaires ») :`);
       unjustified.forEach(t => issues.push(`  ${fmtDate(t.booking_date)}  ${fmtAmt(-t.amount).padStart(12)} CHF  ${t.counterparty || ''}  ${(t.remittance || '').slice(0, 60)}`)); }
     if (issues.length) files.push({ name: 'A_LIRE_points_a_verifier.txt', data: issues.join('\r\n') });
@@ -3947,7 +3958,7 @@ const CHIP = { payee: ['Payée', 'c-green'], attente: ['En suspens', 'c-orange']
 function shortClient(d) { const c = docClient(d); return c ? (c.nom_court || c.nom) : '—'; }
 function ytdRange(Y) { const t = todayISO(); const end = String(t).startsWith(Y) ? t : `${Y}-12-31`; return [`${Y}-01-01`, end]; }
 function prevRange([a, b]) { return [`${+a.slice(0, 4) - 1}${a.slice(4)}`, `${+b.slice(0, 4) - 1}${b.slice(4)}`]; }
-function caNetRange(r) { return round2(caDocs(d => inRange(d.date_doc, r)).reduce((s, d) => s + signedHT(d), 0) - db.fac_allocations.filter(a => a.mode === 'remise' && inRange(a.pay_date, r)).reduce((s, a) => s + discountHT(a), 0)); }
+function caNetRange(r) { return round2(caDocs(d => inRange(caDate(d), r)).reduce((s, d) => s + signedHT(d), 0) - db.fac_allocations.filter(a => a.mode === 'remise' && inRange(a.pay_date, r)).reduce((s, a) => s + discountHT(a), 0)); }
 function cashInRange(r) { return round2(db.fac_allocations.filter(a => a.document_id && a.mode !== 'perte' && a.mode !== 'remise' && inRange(a.pay_date, r)).reduce((s, a) => s + num(a.amount), 0)); }
 function deltaHTML(cur, prev, prevYear) {
   if (!(prev > 0)) return `<div class="kc-sub" style="margin-top:0">Pas de données ${prevYear} pour comparer</div>`;
@@ -3982,7 +3993,7 @@ function renderDashboard() {
   const bin = txY.filter(t => t.amount > 0).reduce((s, t) => s + num(t.amount), 0), bout = txY.filter(t => t.amount < 0).reduce((s, t) => s - num(t.amount), 0);
   const firstTx = txY.map(t => t.booking_date).sort()[0];
   $('d-kpis').innerHTML = `
-    <div class="kc link" onclick="showPanel('analyses')"><div class="kc-label">Chiffre d'affaires HT (émis)</div><div class="kc-ico ki-red">${icon('barsup')}</div><div class="kc-val">${fmtAmt(ca, 0)} CHF</div>${deltaHTML(ca, caP, PY)}</div>
+    <div class="kc link" onclick="showPanel('analyses')"><div class="kc-label">Chiffre d'affaires HT (prestations)</div><div class="kc-ico ki-red">${icon('barsup')}</div><div class="kc-val">${fmtAmt(ca, 0)} CHF</div>${deltaHTML(ca, caP, PY)}${(() => { const adv = caDocs(d => inRange(d.date_doc, r) && caDate(d) > r[1]); const v = adv.reduce((s, d) => s + signedHT(d), 0); return adv.length ? `<div class="kc-delta" style="color:var(--ink-3,#777)" title="Factures émises sur la période pour des prestations postérieures : comptées dans le CA de leur mois de prestation">+ ${fmtAmt(v, 0)} facturé d'avance (${adv.length})</div>` : ''; })()}</div>
     <div class="kc"><div class="kc-label">Encaissements clients</div><div class="kc-ico ki-green">${icon('cash')}</div><div class="kc-val">${fmtAmt(enc, 0)} CHF</div>${deltaHTML(enc, encP, PY)}</div>
     <div class="kc link" onclick="goFactures('ouvertes')"><div class="kc-label">Factures en suspens</div><div class="kc-ico ki-orange">${icon('clock')}</div><div class="kc-val">${fmtAmt(due, 0)} CHF</div><div class="kc-delta warn" style="font-size:13.5px;font-weight:600">● ${open.length} facture${open.length > 1 ? 's' : ''}</div><div class="kc-sub">dont ${late.length} en retard</div></div>
     <div class="kc link" onclick="showPanel('banque')"><div class="kc-label">Solde bancaire</div><div class="kc-ico ki-blue">${icon('bank')}</div><div class="kc-val">${bal ? fmtAmt(bal.closing, 0) + ' CHF' : '—'}</div><div class="kc-sub" style="color:var(--ink);font-size:13.5px">${esc(settings.bank_name || 'Banque')}</div><div class="kc-sub">${bal ? 'au ' + fmtDate(bal.closing_date) : 'Importez un relevé camt.053'}</div></div>
@@ -4038,7 +4049,7 @@ function renderDashboard() {
 
   // Top 5 clients
   $('d-top-title').textContent = `Top 5 clients (CA ${Y})`;
-  const byC = {}; caDocs(d => inRange(d.date_doc, r)).forEach(d => { const k = d.client_id || docClientName(d); (byC[k] = byC[k] || { n: shortClient(d), v: 0 }).v += signedHT(d); });
+  const byC = {}; caDocs(d => inRange(caDate(d), r)).forEach(d => { const k = d.client_id || docClientName(d); (byC[k] = byC[k] || { n: shortClient(d), v: 0 }).v += signedHT(d); });
   const top = Object.values(byC).sort((a, b) => b.v - a.v).slice(0, 5); const caT = Math.max(1, ca); const mx = Math.max(1, ...top.map(t => t.v));
   $('d-top').innerHTML = top.length ? `<table class="dtbl"><thead><tr><th>Client</th><th class="r">CA HT</th><th class="r">% du CA</th><th></th></tr></thead><tbody>${top.map(t => `<tr><td>${esc(t.n)}</td><td class="r">${fmtAmt(t.v, 0)} CHF</td><td class="r">${(t.v / caT * 100).toFixed(1).replace('.', ',')} %</td><td style="width:34%"><div class="bar-in"><div><span style="width:${(t.v / mx * 100).toFixed(1)}%"></span></div></div></td></tr>`).join('')}</tbody></table>`
     : '<div class="empty-mini">Aucun chiffre d\'affaires sur cet exercice.</div>';
