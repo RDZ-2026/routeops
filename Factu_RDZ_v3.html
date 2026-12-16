@@ -1411,6 +1411,7 @@ function cleanRow(table, row) {
     if (out.total_breakdown == null) out.total_breakdown = [];
     if (out.tva_code == null) out.tva_code = 'N81';
     if (out.devise == null) out.devise = 'CHF';
+    for (const k of ['date_doc', 'date_echeance', 'periode_debut', 'periode_fin']) if (out[k] && !/^\d{4}-\d{2}-\d{2}$/.test(out[k])) out[k] = k === 'date_doc' ? todayISO() : null;
   }
   if (table === 'fac_achats' && out.tva_code == null) out.tva_code = 'N81';
   return out;
@@ -2020,8 +2021,19 @@ function periodInputsHTML(d, dis) {
   const mode = periodMode(d);
   const sel = `<select class="fsel" style="width:118px;flex-shrink:0" aria-label="Type de période" ${dis} onchange="setPeriodMode(this.value)">${[['jour', 'Un jour'], ['mois', 'Un mois'], ['periode', 'Du … au …']].map(([v, l]) => `<option value="${v}" ${v === mode ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   if (mode === 'jour') return sel + `<input class="finp" type="date" id="d-p1" ${dis} value="${d.periode_debut || ''}" onchange="editDoc.periode_debut=editDoc.periode_fin=this.value||null;updateNumPreview()" aria-label="Jour de la prestation">`;
-  if (mode === 'mois') return sel + `<input class="finp" type="month" id="d-p1" ${dis} value="${(d.periode_debut || '').slice(0, 7)}" onchange="if(this.value){editDoc.periode_debut=this.value+'-01';editDoc.periode_fin=lastDayOf(this.value);}else{editDoc.periode_debut=editDoc.periode_fin=null;}updateNumPreview()" aria-label="Mois de la prestation">`;
+  if (mode === 'mois') {
+    // Deux listes (mois + année) : le champ « month » n'existe pas dans tous les navigateurs (Firefox, Safari)
+    const cur = (d.periode_debut || '').slice(0, 7), cy = new Date().getFullYear();
+    const years = [...new Set([cy - 1, cy, cy + 1, cy + 2, cur ? +cur.slice(0, 4) : cy])].sort();
+    return sel + `<select class="fsel" id="d-p1" ${dis} aria-label="Mois de la prestation" onchange="setPeriodMonth()"><option value="">Mois…</option>${MONTHS_LONG.map((m, i) => `<option value="${pad2(i + 1)}" ${cur && cur.slice(5, 7) === pad2(i + 1) ? 'selected' : ''}>${m.charAt(0).toUpperCase() + m.slice(1)}</option>`).join('')}</select>
+      <select class="fsel" id="d-p1y" style="width:96px;flex-shrink:0" ${dis} aria-label="Année de la prestation" onchange="setPeriodMonth()">${years.map(y => `<option ${String(y) === (cur ? cur.slice(0, 4) : String(cy)) ? 'selected' : ''}>${y}</option>`).join('')}</select>`;
+  }
   return sel + `<input class="finp" type="date" id="d-p1" ${dis} value="${d.periode_debut || ''}" onchange="editDoc.periode_debut=this.value||null;updateNumPreview()" aria-label="Du"><span class="sub">au</span><input class="finp" type="date" id="d-p2" ${dis} value="${d.periode_fin || ''}" onchange="editDoc.periode_fin=this.value||null;updateNumPreview()" aria-label="Au">`;
+}
+function setPeriodMonth() {
+  const m = $('d-p1').value, y = $('d-p1y').value;
+  if (m && y) { editDoc.periode_debut = `${y}-${m}-01`; editDoc.periode_fin = lastDayOf(`${y}-${m}`); } else { editDoc.periode_debut = editDoc.periode_fin = null; }
+  updateNumPreview();
 }
 function setPeriodMode(mode) {
   const d = editDoc; d._pmode = mode;
