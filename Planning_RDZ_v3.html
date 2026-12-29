@@ -1,3 +1,4 @@
+<!-- RDZ · Planning_RDZ · v13 · 2026-12-29 · base v12 + bouton « Demandes de congé » dans la barre latérale (compteur, alerte, accepter/refuser) -->
 <!-- RDZ · Planning_RDZ · v12 · 2026-12-16 · base v11 + e-mail au nouvel agent (et à l’ancien) quand un service publié change d’agent — nécessite planning_notif_reaffectation.sql -->
 <!-- RDZ · Planning_RDZ · v11 · 2026-12-07 · base v10 + poser un congé payé / une indisponibilité directement depuis la grille (1 ou plusieurs jours, accepté d’office, reliquat décompté en premier) -->
 <!-- RDZ · Planning_RDZ · v10 · 2026-12-03 · base v9 + nouveau design de la grille planning (couleurs, lisibilité) · la page ne bouge plus après création/modification d’un service -->
@@ -523,6 +524,34 @@ body{background:#f3f6fa;}
 .rn-line b{color:#1e3a8a;}
 </style>
 
+<style id="rdz-planning-v13">
+.lv-pill.has-new{background:rgba(16,185,129,.28)!important;border-color:rgba(255,255,255,.25)!important;}
+.modal.lv-wide{max-width:620px;}
+.lv-tabs{margin:0 0 6px;}
+.lv-count{display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;background:var(--red);color:#fff;font-size:10.5px;line-height:18px;margin-left:4px;}
+.lv-sync{font-size:11.5px;color:#94a3b8;margin:0 2px 10px;}
+.lv-list{display:flex;flex-direction:column;gap:10px;}
+.lv-card{border:1px solid #e8edf3;border-left:4px solid #10b981;border-radius:12px;padding:11px 13px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.04);}
+.lv-card.k-off{border-left-color:#94a3b8;}
+.lv-card.is-new{box-shadow:0 0 0 3px rgba(16,185,129,.15);}
+.lv-head{display:flex;align-items:center;gap:10px;}
+.lv-who{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+.lv-who b{font-size:13.5px;color:#0f172a;}
+.lv-kind{font-size:11.5px;font-weight:600;color:#475569;background:#f1f5f9;border-radius:999px;padding:1px 8px;}
+.lv-more{border:none;background:transparent;color:#2563eb;font-weight:600;font-size:12px;cursor:pointer;padding:4px 6px;border-radius:7px;}
+.lv-more:hover{background:#eff6ff;}
+.lv-period{margin:8px 0 2px 40px;font-size:14px;font-weight:650;color:#0f172a;}
+.lv-period::first-letter{text-transform:uppercase;}
+.lv-meta{margin-left:40px;font-size:12px;color:#64748b;}
+.lv-meta b{color:#0f172a;}
+.lv-warn{color:#b45309;font-weight:600;}
+.lv-reason{margin:6px 0 0 40px;font-size:12.5px;color:#334155;font-style:italic;}
+.lv-actions{margin:10px 0 0 40px;display:flex;gap:6px;}
+.lv-status{margin:8px 0 0 40px;font-size:12px;font-weight:600;}
+.lv-status.ok{color:#047857;}
+@media(max-width:560px){ .lv-period,.lv-meta,.lv-reason,.lv-actions,.lv-status{margin-left:0;} }
+</style>
+
 </head>
 <body>
 
@@ -556,6 +585,7 @@ body{background:#f3f6fa;}
     </div>
     <div class="sidebar-nav" id="sidebar-nav"></div>
     <div class="sidebar-foot">
+      <button class="user-pill eq-pill lv-pill" id="lv-btn" onclick="openLeaveRequests()" style="display:none" title="Demandes de congé et d’indisponibilité envoyées par les agents">🌴 Demandes de congé<span class="nav-badge" id="lv-badge" style="display:none"></span></button>
       <button class="user-pill eq-pill" id="eq-btn" onclick="openEquipRequests()" style="display:none" title="Demandes de tenue / matériel envoyées par les agents">📦 Demandes matériel<span class="nav-badge" id="eq-badge" style="display:none"></span></button>
       <div class="sync-pill"><span class="sync-dot" id="sync-dot"></span><span id="sync-label">—</span></div>
       <button class="user-pill" id="user-btn" onclick="toggleUserMenu()">☰ Mon compte</button>
@@ -742,7 +772,7 @@ function applySession(session){
 }
 
 function doLogout(){
-  stopMessagePolling(); stopUnreadPolling(); stopEquipPolling(); stopPersistentRefresh(); PLAN_DEFAULTS_APPLIED = false;
+  stopMessagePolling(); stopUnreadPolling(); stopEquipPolling(); stopLeavePolling(); stopPersistentRefresh(); PLAN_DEFAULTS_APPLIED = false;
   const s = getSession();
   localStorage.removeItem(SK);
   currentToken=null; currentSession=null; STATE=null; ACTOR=null;
@@ -1001,6 +1031,7 @@ async function apiGet(){
     renderNav(); renderCurrentPanel();
     if(!MSG_UNREAD_TIMER) startUnreadPolling();
     if(!EQ_REQ_TIMER) startEquipPolling();
+    if(!LV_REQ_TIMER) startLeavePolling(); else refreshLeaveRequests();
     return true;
   }catch(e){
     setSyncState('error','Hors ligne');
@@ -3585,7 +3616,7 @@ function renderAbsenceRow(a, forApproval){
     </span>
   </div>`;
 }
-async function decideAbsence(id, accept){ const ok=await apiAction('approveAbsence',{id,accept}); if(ok) toast(accept?'Demande acceptée':'Demande refusée'); }
+async function decideAbsence(id, accept){ const ok=await apiAction('approveAbsence',{id,accept}); if(ok){ toast(accept?'Demande acceptée':'Demande refusée'); refreshLeaveRequests(); } }
 async function deleteAbsence(id, status){
   const confirmNeeded = status!=='Demandée';
   if(!confirm(confirmNeeded? 'Cette demande a déjà été traitée. La supprimer quand même ?' : 'Supprimer cette demande ?')) return;
@@ -3736,7 +3767,7 @@ async function plvDecide(accept){
   const hadShifts = accept && STATE.shifts.some(x=>x.agent===agent && x.date>=from && x.date<=to);
   closeModal();
   const ok = await apiAction('approveAbsence', { id: PLV.id, accept });
-  if(ok){ LEAVE_BAL = null; toast(accept? 'Demande acceptée' : 'Demande refusée'); if(hadShifts) setTimeout(()=>openReplaceModal(agent, from, to), 250); }
+  if(ok){ LEAVE_BAL = null; toast(accept? 'Demande acceptée' : 'Demande refusée'); refreshLeaveRequests(); if(hadShifts) setTimeout(()=>openReplaceModal(agent, from, to), 250); }
 }
 function openAbsenceModal(id){
   const a = id? STATE.absences.find(x=>x.id===id) : null;
@@ -3894,12 +3925,19 @@ function renderEquipBadge(){
   const badge = document.getElementById('eq-badge');
   const tg = document.getElementById('eq-toggle-badge');
   if(!btn) return;
-  if(!canSeeEquip()){ btn.style.display='none'; if(tg) tg.classList.remove('show'); document.title = BASE_TITLE; return; }
+  if(!canSeeEquip()){ btn.style.display='none'; updateGlobalBadges(); return; }
   const n = EQ_REQ.pending.length, hasNew = EQ_REQ.newIds.size>0;
   btn.style.display='flex';
   btn.classList.toggle('has-new', hasNew);
   btn.title = EQ_REQ.offline? 'Hors ligne — dernière liste connue' : 'Demandes de tenue / matériel envoyées par les agents';
   if(badge){ badge.textContent = n; badge.style.display = n? 'inline-block' : 'none'; }
+  updateGlobalBadges();
+}
+// Total des demandes en attente (matériel + congés) : bouton ☰ sur mobile et titre de l'onglet.
+function updateGlobalBadges(){
+  const tg = document.getElementById('eq-toggle-badge');
+  const see = canSeeEquip();
+  const n = see? ((EQ_REQ && EQ_REQ.pending? EQ_REQ.pending.length : 0) + (LV_REQ && LV_REQ.pending? LV_REQ.pending.length : 0)) : 0;
   if(tg){ tg.textContent = n; tg.classList.toggle('show', n>0); }
   document.title = (n? '('+n+') ' : '') + BASE_TITLE;
 }
@@ -4061,6 +4099,190 @@ function stopEquipPolling(){
   EQ_REQ = { pending:[], newIds:new Set(), lastSync:null, offline:false, loaded:false };
   EQ_REFUSE_ID = null; EQ_BUSY = new Set(); EQ_PUSHING = false;
   renderEquipBadge();
+}
+
+// ── v13 · DEMANDES DE CONGÉ (bouton de la barre latérale) ──────
+// Les agents envoient leurs demandes depuis leur application (rdz_planning_absences,
+// statut « Demandée »). On interroge la table toutes les 60 s (lecture légère), on affiche
+// le nombre en attente sur le bouton, on prévient des nouvelles demandes, et on peut
+// accepter / refuser directement. Accepter / refuser passent par les mêmes fonctions que
+// « Heures & présences » (rdz_planning_approve_absence).
+const LV_POLL_MS = 60000;
+let LV_REQ = { pending:[], newIds:new Set(), lastSync:null, offline:false, loaded:false };
+let LV_REQ_TIMER = null;
+let LV_TAB = 'pending';
+let LV_BUSY = new Set();
+function lvKey(){ return 'rdz_lv_seen:'+((ACTOR && ACTOR.email)||''); }
+function lvSeenGet(){ try{ const v = localStorage.getItem(lvKey()); return v===null? null : new Set(JSON.parse(v)); }catch(e){ return new Set(); } }
+function lvSeenSet(ids){ try{ localStorage.setItem(lvKey(), JSON.stringify([...ids])); }catch(e){} }
+async function refreshLeaveRequests(opts){
+  if(!canSeeEquip()) return;
+  let rows;
+  try{
+    rows = await restSelect('rdz_planning_absences', 'select=*&status=eq.'+encodeURIComponent('Demandée')+'&order=from_date.asc');
+    LV_REQ.offline = false;
+  }catch(e){
+    LV_REQ.offline = true; renderLeaveBadge(); refreshLeaveModal();
+    if(opts && opts.manual) toast('Demandes de congé indisponibles (hors ligne ?)', true);
+    return;
+  }
+  const pending = (rows||[]).map(mapAbsence).filter(a=>{ const ag = agentById(a.agent); return !ag || !ag.deletedAt; });
+  // Garde STATE.absences à jour pour la grille (une demande arrivée entre deux rechargements)
+  if(STATE && Array.isArray(STATE.absences)){
+    const known = new Set(STATE.absences.map(a=>String(a.id)));
+    let added = false;
+    pending.forEach(a=>{ if(!known.has(String(a.id))){ STATE.absences.push(a); added = true; } });
+    if(added && UI.tab==='planning' && !document.querySelector('.modal-overlay.open')) renderCurrentPanel();
+  }
+  const seen = lvSeenGet(), firstRun = seen===null;
+  const fresh = firstRun? [] : pending.filter(a=>!seen.has(String(a.id)));
+  fresh.forEach(a=>LV_REQ.newIds.add(String(a.id)));
+  const ids = new Set(pending.map(a=>String(a.id)));
+  LV_REQ.newIds.forEach(id=>{ if(!ids.has(id)) LV_REQ.newIds.delete(id); });
+  lvSeenSet(ids);
+  LV_REQ.pending = pending; LV_REQ.lastSync = new Date().toISOString(); LV_REQ.loaded = true;
+  renderLeaveBadge(); refreshLeaveModal();
+  if(fresh.length) notifyLeave(fresh);
+  else if(firstRun && pending.length) toast('🌴 '+pending.length+' demande'+(pending.length>1?'s':'')+' de congé en attente');
+}
+function lvKindLabel(a){ return a.kind==='paid'? 'Congé payé' : 'Indisponibilité'; }
+function lvPeriod(a){
+  const f = String(a.from).slice(0,10), t = String(a.to).slice(0,10);
+  const d = iso=>new Date(iso+'T12:00:00').toLocaleDateString('fr-CH',{weekday:'short',day:'numeric',month:'short'}).replace(/\./g,'');
+  return f===t? d(f) : d(f)+' → '+d(t);
+}
+function notifyLeave(list){
+  const n = list.length;
+  const title = n===1? 'Nouvelle demande de congé' : n+' nouvelles demandes de congé';
+  const body = list.slice(0,3).map(a=>agentLabel(a.agent)+' — '+lvKindLabel(a)+', '+lvPeriod(a)).join('\n')+(n>3? '\n…' : '');
+  toast('🌴 '+title+(n===1? ' — '+agentLabel(list[0].agent) : ''));
+  try{
+    if('Notification' in window && Notification.permission==='granted'){
+      const notif = new Notification(title, { body, tag:'rdz-lv-'+Date.now(), renotify:true });
+      notif.onclick = ()=>{ try{ window.focus(); }catch(e){} openLeaveRequests(); notif.close(); };
+    }
+  }catch(e){}
+}
+function renderLeaveBadge(){
+  const btn = document.getElementById('lv-btn'), badge = document.getElementById('lv-badge');
+  if(!btn) return;
+  if(!canSeeEquip()){ btn.style.display='none'; updateGlobalBadges(); return; }
+  const n = LV_REQ.pending.length;
+  btn.style.display = 'flex';
+  btn.classList.toggle('has-new', LV_REQ.newIds.size>0);
+  btn.title = LV_REQ.offline? 'Hors ligne — dernière liste connue' : 'Demandes de congé et d’indisponibilité envoyées par les agents';
+  if(badge){ badge.textContent = n; badge.style.display = n? 'inline-block' : 'none'; }
+  updateGlobalBadges();
+}
+function lvRequestCard(a){
+  const ag = agentById(a.agent);
+  const isNew = LV_REQ.newIds.has(String(a.id));
+  const busy = LV_BUSY.has(String(a.id));
+  const f = String(a.from).slice(0,10), t = String(a.to).slice(0,10);
+  let meta = [];
+  if(a.kind==='paid' && ag){
+    const n = a.days!=null? Number(a.days) : plvCountedDays(ag, f, t).length;
+    const dh = leaveDayHours(ag, Number(f.slice(0,4)));
+    meta.push(`<b>${fmtLeaveDays(n)}</b> ouvré${n>1?'s':''}${dh!=null && n? ' · '+fmtLeaveHours(n*dh)+' payées' : ''}`);
+    const b = LEAVE_BAL? LEAVE_BAL[ag.id+'|'+f.slice(0,4)] : null;
+    if(b) meta.push(`solde ${f.slice(0,4)} : ${fmtLeaveDays(b.remaining)} restant${Math.abs(b.remaining)>1?'s':''}${Number(b.carryover_left)>0 && !b.carryover_expired? ' dont '+fmtLeaveDays(b.carryover_left)+' de reliquat' : ''}`);
+    else if(!(ag.leaveAccounts||[]).some(x=>Number(x.year)===Number(f.slice(0,4)))) meta.push(`<span class="lv-warn">pas de compte congés ${f.slice(0,4)}</span>`);
+  } else {
+    const n = daysBetweenISO(f, t).length;
+    meta.push(`${n} jour${n>1?'s':''} · non payé${n>1?'s':''}`);
+  }
+  const shifts = STATE.shifts.filter(x=>x.agent===a.agent && x.date>=f && x.date<=t).length;
+  if(shifts) meta.push(`<span class="lv-warn">⚠ ${shifts} service${shifts>1?'s':''} prévu${shifts>1?'s':''}</span>`);
+  const isPending = a.status==='Demandée';
+  return `<div class="lv-card ${isNew?'is-new':''} ${a.kind==='paid'?'k-paid':'k-off'}">
+    <div class="lv-head">
+      <span class="rl-av" style="--hue:${hueOf(a.agent)}">${esc(ag? agentInitials(ag) : '?')}</span>
+      <div class="lv-who"><b>${esc(agentLabel(a.agent))}</b>${isNew? '<span class="eq-tag new">Nouveau</span>' : ''}<span class="lv-kind">${a.kind==='paid'?'🌴':'⛔'} ${esc(lvKindLabel(a))}</span></div>
+      <button class="lv-more" title="Voir le détail (reliquat, solde, modifier)" onclick="lvOpenDetail('${jsStr(a.id)}')">Détail ›</button>
+    </div>
+    <div class="lv-period">${esc(lvPeriod(a))}</div>
+    <div class="lv-meta">${meta.join(' · ')}</div>
+    ${a.reason? `<div class="lv-reason">« ${esc(a.reason)} »</div>` : ''}
+    ${isPending? `<div class="lv-actions">${busy? '<span class="eq-meta">Envoi en cours…</span>' : `
+      <button class="btn btn-ok btn-sm" onclick="lvDecide('${jsStr(a.id)}',true)">✅ Accepter</button>
+      <button class="btn btn-ghost btn-sm" onclick="lvDecide('${jsStr(a.id)}',false)">✖ Refuser</button>`}</div>`
+      : `<div class="lv-status ok">✓ Accepté</div>`}
+  </div>`;
+}
+function leaveModalBody(){
+  const t = todayISO(), lim = addDaysISO(t, 60);
+  const upcoming = (STATE.absences||[]).filter(a=>a.status==='Acceptée' && String(a.to).slice(0,10)>=t && String(a.from).slice(0,10)<=lim)
+    .sort((x,y)=>String(x.from).localeCompare(String(y.from)));
+  const pend = LV_REQ.pending;
+  const sync = LV_REQ.lastSync? 'Mis à jour à '+new Date(LV_REQ.lastSync).toLocaleTimeString('fr-CH',{hour:'2-digit',minute:'2-digit'}) : '';
+  const list = LV_TAB==='pending'
+    ? (pend.length? pend.map(lvRequestCard).join('') : '<div class="eq-empty">Aucune demande en attente. 👌</div>')
+    : (upcoming.length? upcoming.map(lvRequestCard).join('') : '<div class="eq-empty">Aucun congé accepté dans les 60 prochains jours.</div>');
+  return `<div class="pl-tabs lv-tabs">
+      <button type="button" class="pl-tab ${LV_TAB==='pending'?'active':''}" onclick="LV_TAB='pending';refreshLeaveModal()">En attente${pend.length? ` <span class="lv-count">${pend.length}</span>` : ''}</button>
+      <button type="button" class="pl-tab ${LV_TAB==='upcoming'?'active':''}" onclick="LV_TAB='upcoming';refreshLeaveModal()">À venir (acceptés)</button>
+    </div>
+    <div class="lv-sync">${esc(sync)}${LV_REQ.offline? ' · <span style="color:#b91c1c;font-weight:600">hors ligne</span>' : ''}</div>
+    <div class="lv-list">${list}</div>`;
+}
+function openLeaveRequests(){
+  if(!canSeeEquip()) return;
+  closeSidebar();
+  LV_TAB = 'pending';
+  openModal('lv-modal', 'Demandes de congé', '<div id="lv-modal-body">'+leaveModalBody()+'</div>',
+    `<button class="btn btn-ghost" onclick="closeModal();switchTab('heures')">Tout voir dans « Heures & présences »</button>
+     <button class="btn btn-ghost" onclick="refreshLeaveRequests({manual:true})">↻ Actualiser</button>`);
+  const m = document.getElementById('lv-modal'); if(m) m.classList.add('lv-wide');
+  setTimeout(()=>{ LV_REQ.newIds.clear(); renderLeaveBadge(); }, 0);
+  if(!LEAVE_BAL) loadLeaveBalances(true).then(refreshLeaveModal).catch(()=>{});
+  refreshLeaveRequests();
+}
+function refreshLeaveModal(){
+  const body = document.getElementById('lv-modal-body'); if(!body) return;
+  body.innerHTML = leaveModalBody();
+  const t = document.querySelector('#lv-modal .modal-title'); if(t) t.textContent = 'Demandes de congé'+(LV_REQ.pending.length? ' ('+LV_REQ.pending.length+')' : '');
+}
+function lvFind(id){ return LV_REQ.pending.find(x=>String(x.id)===String(id)) || (STATE.absences||[]).find(x=>String(x.id)===String(id)); }
+function lvOpenDetail(id){
+  const a = lvFind(id); if(!a) return;
+  if(!(STATE.absences||[]).some(x=>String(x.id)===String(id))) STATE.absences.push(a);
+  openPlanningLeaveModal(a.agent, String(a.from).slice(0,10), a.id);
+}
+async function lvDecide(id, accept){
+  const a = lvFind(id); if(!a) return;
+  if(!accept && !confirm(`Refuser la demande de ${agentLabel(a.agent)} (${lvKindLabel(a)}, ${lvPeriod(a)}) ?\n\nL’agent verra la demande « Refusée » dans son application.`)) return;
+  const f = String(a.from).slice(0,10), t = String(a.to).slice(0,10);
+  const hadShifts = accept && STATE.shifts.some(x=>x.agent===a.agent && x.date>=f && x.date<=t);
+  LV_BUSY.add(String(id)); refreshLeaveModal();
+  const ok = await apiAction('approveAbsence', { id, accept });
+  LV_BUSY.delete(String(id));
+  if(ok){
+    LEAVE_BAL = null;
+    LV_REQ.pending = LV_REQ.pending.filter(x=>String(x.id)!==String(id));
+    renderLeaveBadge();
+    toast(accept? `Congé accepté pour ${agentLabel(a.agent)}` : 'Demande refusée');
+    if(hadShifts){ closeModal(); setTimeout(()=>openReplaceModal(a.agent, f, t), 250); return; }
+    if(document.getElementById('lv-modal-body')){ loadLeaveBalances(true).then(refreshLeaveModal).catch(()=>{}); }
+    refreshLeaveRequests();
+  } else refreshLeaveModal();
+}
+function onLeaveVisibility(){ if(document.visibilityState==='visible' && LV_REQ_TIMER) refreshLeaveRequests(); }
+function startLeavePolling(){
+  stopLeavePolling();
+  if(!canSeeEquip()){ renderLeaveBadge(); return; }
+  renderLeaveBadge();
+  refreshLeaveRequests();
+  LV_REQ_TIMER = setInterval(refreshLeaveRequests, LV_POLL_MS);
+  document.addEventListener('visibilitychange', onLeaveVisibility);
+  window.addEventListener('online', onLeaveVisibility);
+}
+function stopLeavePolling(){
+  if(LV_REQ_TIMER){ clearInterval(LV_REQ_TIMER); LV_REQ_TIMER=null; }
+  document.removeEventListener('visibilitychange', onLeaveVisibility);
+  window.removeEventListener('online', onLeaveVisibility);
+  LV_REQ = { pending:[], newIds:new Set(), lastSync:null, offline:false, loaded:false };
+  LV_BUSY = new Set();
+  renderLeaveBadge();
 }
 
 function msgStaffListHtml(){
